@@ -1,0 +1,140 @@
+# AquaTrace: A Web-Based Harvest Forecasting and Cold Chain Traceability System for High-Value Marine Products in Negros Occidental
+
+**DOST-PCAARRD & DOST-PCIEERD Aligned Full-Stack Proof of Concept (POC)**
+
+---
+
+## 1. Project Metadata & Academic Proponent
+- **Project Title:** AquaTrace: A Web-Based Harvest Forecasting and Cold Chain Traceability System for High-Value Marine Products in Negros Occidental
+- **Program Alignment:**
+  - **DOST-PCAARRD:** Marine & Aquaculture Products (Blue Swimming Crab & Oyster Value Chains)
+  - **DOST-PCIEERD:** Food Processing Technologies & AI/ICT Solutions for MSMEs
+- **Proponent:** **Rieny P. Hulleza** (BSIS-4A, Carlos Hilado Memorial State University - Talisay Campus)
+- **Target Geographic Corridor:** Northern Negros Occidental Coastal Corridor:
+  - **E.B. Magalona:** Blue Crab Capital of Negros Occidental (*Tomongtong Mangrove Eco-Park Port*)
+  - **Silay City:** Heritage Coastal Port (*Mambulac Fish Port*)
+  - **Victorias City:** Seafood Processing Corridor (*Daan Banwa Port*)
+  - **Cadiz City:** Largest Commercial Fish Port in Northern Negros (*Banquerohan Fish Port*)
+- **Target Marine Commodities:**
+  - **Blue Swimming Crab** (*Portunus pelagicus*) — Local: *Kasag*
+  - **Oyster** (*Crassostrea iredalei*) — Local: *Talaba*
+
+---
+
+## 2. Scientific & Mathematical Model (DOST Form No. 2B)
+
+### Predictive Harvest Yield Engine
+The engine computes projected cooperative landing yield ($\hat{Y}$) using:
+
+$$\hat{Y} = \alpha \cdot (\text{WMA}_{\text{catch}}) \cdot \beta \cdot (T_i \cdot L_p) \cdot \gamma \cdot (W_s)$$
+
+Where:
+- $\text{WMA}_{\text{catch}}$ = Weighted Moving Average of the last 7 days of cooperative catch volume (kg), weighted more heavily towards the most recent 3 days:
+  $$\text{WMA} = \sum_{k=1}^{7} w_k \cdot C_k, \quad \vec{w} = [0.05, 0.05, 0.10, 0.10, 0.20, 0.25, 0.25]$$
+- $T_i$ = **Tidal Range Index**:
+  - `0.85`: Neap Tide (minimal water movement)
+  - `1.00`: Moderate Tide
+  - `1.22`: Spring Tide (peak tidal movement, maximum crab foraging)
+- $L_p$ = **Lunar Phase Coefficient**:
+  - `1.18`: New Moon / Full Moon (peak crab activity and nocturnal foraging)
+  - `0.95`: Quarter Moon
+- $W_s$ = **PAGASA Coastal Weather Severity**:
+  - `1.05`: Calm / Fair Coastal Conditions
+  - `0.80`: Moderate Habagat / Amihan (swells $\le 2.0$m)
+  - `0.00`: **PAGASA Gale / Storm Warning Override** (completely halts forecast yield to $0.0$ kg, triggers emergency coastal safety broadcast)
+- $\alpha, \beta, \gamma$ = Commodity Calibration Weights:
+  - **Blue Swimming Crab (*Portunus pelagicus*):** $\alpha = 1.0, \beta = 1.05, \gamma = 1.0$
+  - **Oyster (*Crassostrea iredalei*):** $\alpha = 1.0, \beta = 0.92, \gamma = 1.0$
+
+### Cold-Chain Readiness & Ice-Slurry Formulas (MSME Operations)
+- **Required Ice Slurry (kg):**
+  - Blue Swimming Crabs: $\text{Projected Yield (kg)} \times 1.5$
+  - Oysters: $\text{Projected Yield (kg)} \times 1.0$
+- **Standard 50L Insulated Cold Boxes Needed:**
+  $$\lceil \text{Projected Yield (kg)} / 25 \rceil$$
+- **Dispatch Lead-Time Alert:**
+  Triggers an automated SMS broadcast and dashboard alert to partnered MSMEs (Victorias Milling Seafood & Cadiz Seafoods) 4–8 hours prior to peak landing whenever projected volume exceeds **150 kg**.
+
+---
+
+## 3. System Architecture & Tech Stack
+
+```
+┌────────────────────────────────────────────────────────┐
+│                   Next.js 14+ App Router               │
+│               TypeScript + Tailwind CSS                │
+└───────────────┬────────────────────────┬───────────────┘
+                │                        │
+       Client Browser               Server API
+ ┌─────────────────────────┐  ┌─────────────────────────┐
+ │ • React 18 UI           │  │ • /api/catches           │
+ │ • Bilingual EN/HIL      │  │ • /api/catches/sync      │
+ │ • IndexedDB (idb) Cache │  │ • /api/catches/[id]/stat │
+ │ • Recharts Visualizer   │  │ • /api/forecast          │
+ │ • qrcode.react Labels   │  │ • /api/analytics/spoil   │
+ └──────────────┬──────────┘  │ • /api/settings/gale-warn│
+                │             └────────────┬────────────┘
+                │ Background Sync          │ Prisma ORM
+                └──────────────────────────┼────────────┐
+                                           │            │
+                              ┌────────────┴────────┐   │
+                              │  SQLite Database    │   │
+                              │  (dev.db)           │   │
+                              │  30-Day Negros Seed │   │
+                              └─────────────────────┘   │
+```
+
+- **Framework:** Next.js 14.2 (App Router) with TypeScript & Tailwind CSS.
+- **Database:** SQLite via Prisma ORM (`prisma/schema.prisma`). Pre-seeded with 30 days of authentic Northern Negros catch batches and environmental logs (`prisma/seed.js`).
+- **Offline Storage:** Browser `IndexedDB` (`idb` library) for landing dock areas with zero cellular reception, paired with an auto-sync queue.
+- **Charts & QR Codes:** `recharts` for 7-day predictive yield curves and 14-day spoilage reduction trackers; `qrcode.react` for scannable digital passport batch tickets.
+
+---
+
+## 4. Three Role-Based Modules
+
+### 1. Cooperative Edition (Fisherfolk & Landing Dock Officers)
+- **Bilingual Interface:** Instant English / Hiligaynon toggle (*"Log Catch"* / *"I-rekord ang Dakop"*, *"Offline Queue"* / *"Naka-save Offline"*).
+- **Catch Logging Form:** Target commodity (Blue Swimming Crab / Oyster), Net Weight (kg), Landing Dock, Fisherfolk/Boat selector, Quality Grade (Grade A Export vs Grade B Local Processing), Cold-Chain Status (Slurry Chilled $<4^\circ\text{C}$, Flake Ice, Ambient).
+- **Offline-First Mode:** Toggle between Online and Offline. In offline mode, catches are saved to browser `IndexedDB`. When reconnected, a 1-click sync pushes catches to the SQLite database without duplicate tickets.
+- **Scannable QR Ticket:** Official DOST AquaTrace batch label with embedded digital passport, dock origin, and verification hash.
+
+### 2. MSME Cold-Chain Edition (Seafood Processing Plants)
+- **PAGASA Gale Warning Switch:** Emergency switch that immediately drops forecast yield to 0 kg ($W_s = 0.00$), triggers flashing coastal hazard banners, and logs emergency SMS alerts.
+- **7-Day Harvest Yield Forecast:** Interactive chart comparing actual landings vs. DOST predicted yield by species and municipality.
+- **Cold-Chain Readiness Card:** Real-time computation of required ice slurry (kg), 50L cold boxes, and refrigerated van capacity.
+- **Interactive QR Batch Scanner & Chain-of-Custody Ledger:** Inspect any batch, advance stage (`Landed` $\to$ `Pre-Chilled` $\to$ `In-Transit` $\to$ `Received at Plant`), record temperature logs ($^\circ\text{C}$), and verify ice condition.
+- **Simulated SMS Broadcast Log:** Dispatches lead-time notifications to processing plants.
+
+### 3. Institutional Analytics (BFAR Region VI & Municipal Agriculture Offices)
+- **Municipal Catch Distribution:** Share and volume breakdown across E.B. Magalona, Silay City, Victorias City, and Cadiz City.
+- **Post-Harvest Spoilage Reduction Tracker:** Compares informal handling baseline spoilage (32%) vs. AquaTrace cold-chain compliance ($<12\%$, actual ~6.8%).
+- **Preserved Economic Value (PhP):** Calculated using DOST farmgate benchmarks (₱550/kg for Blue Swimming Crab Export Grade A).
+- **Export Registry CSV:** Instant download of the full corridor catch registry for government reporting.
+
+---
+
+## 5. Local Setup & Execution
+
+### Prerequisites
+- Node.js 18+ (tested on Node 20 & 24)
+- npm 9+
+
+### Commands
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Sync database schema to SQLite
+npx prisma db push
+
+# 3. Seed 30 days of Northern Negros data
+node prisma/seed.js
+
+# 4. Start the application
+npm run dev
+# Or run production build:
+npm run build && npm start
+```
+
+Open `http://localhost:3000` in your web browser.

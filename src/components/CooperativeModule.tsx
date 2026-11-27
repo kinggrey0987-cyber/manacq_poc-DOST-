@@ -1,0 +1,658 @@
+'use client';
+
+import React, { useState } from 'react';
+import { CatchBatchItem, Species, QualityGrade, Municipality } from '@/lib/types';
+import { Language, translations } from '@/lib/i18n';
+import { QrTicketModal } from './QrTicketModal';
+import {
+  Scale,
+  Anchor,
+  Ship,
+  Sparkles,
+  QrCode,
+  CheckCircle2,
+  AlertCircle,
+  Snowflake,
+  Search,
+  Clock,
+  HardDriveDownload,
+  Box,
+} from 'lucide-react';
+
+interface CooperativeModuleProps {
+  batches: CatchBatchItem[];
+  onAddBatchOnline: (data: Partial<CatchBatchItem>) => Promise<CatchBatchItem | null>;
+  onAddBatchOffline: (data: Partial<CatchBatchItem>) => Promise<CatchBatchItem | null>;
+  isOfflineMode: boolean;
+  lang: Language;
+  pendingSyncCount: number;
+}
+
+const MUNICIPALITY_PRESETS = [
+  {
+    name: 'E.B. Magalona' as Municipality,
+    dock: 'Tomongtong Mangrove Eco-Park Port',
+    coopName: 'E.B. Magalona Coastal Fisherfolk Assoc.',
+    msmeName: 'Negros Blue Crab Exports Inc.',
+    boats: ['F/B Sto. Niño', 'F/B Blue Horizon', 'F/B Tomongtong Star', 'F/B San Pedro'],
+  },
+  {
+    name: 'Silay City' as Municipality,
+    dock: 'Mambulac Fish Port',
+    coopName: 'Silay Bay Crabbers Coop',
+    msmeName: 'Silay Cold-Chain Seafoods',
+    boats: ['F/B Lady of Peace', 'F/B Silay Pearl', 'F/B Sea Runner'],
+  },
+  {
+    name: 'Victorias City' as Municipality,
+    dock: 'Daan Banwa Port',
+    coopName: 'Victorias Oyster & Marine Producers',
+    msmeName: 'Victorias Marine Cannery',
+    boats: ['F/B Malihao Star', 'F/B Sugarlandia Sea', 'F/B San Roque IV'],
+  },
+  {
+    name: 'Cadiz City' as Municipality,
+    dock: 'Banquerohan Fish Port',
+    coopName: 'Cadiz Reef Artisanal Coop',
+    msmeName: 'Cadiz Fresh-Chill Processors',
+    boats: ['F/B Cadiz Queen', 'F/B Banquerohan Explorer', 'F/B Northern Star', 'F/B Visayan Deep'],
+  },
+];
+
+export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
+  batches,
+  onAddBatchOnline,
+  onAddBatchOffline,
+  isOfflineMode,
+  lang,
+  pendingSyncCount,
+}) => {
+  const t = translations[lang];
+
+  // Form State
+  const [species, setSpecies] = useState<Species>('BLUE_SWIMMING_CRAB');
+  const [weightKg, setWeightKg] = useState<string>('55.0');
+  const [selectedMuni, setSelectedMuni] = useState<Municipality>('E.B. Magalona');
+  const [boatIndex, setBoatIndex] = useState<number>(0);
+  const [customBoat, setCustomBoat] = useState<string>('');
+  const [grade, setGrade] = useState<QualityGrade>('GRADE_A');
+  const [notes, setNotes] = useState<string>('Inspected firm carapace, chilled immediately with seawater slurry.');
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [successBanner, setSuccessBanner] = useState<string | null>(null);
+
+  // QR Modal State
+  const [selectedBatchForQr, setSelectedBatchForQr] = useState<CatchBatchItem | null>(null);
+  const [isQrModalOpen, setIsQrModalOpen] = useState<boolean>(false);
+
+  // Table filter state
+  const [tableSpeciesFilter, setTableSpeciesFilter] = useState<'ALL' | Species>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const currentMuniObj = MUNICIPALITY_PRESETS.find((m) => m.name === selectedMuni) || MUNICIPALITY_PRESETS[0];
+  const selectedBoat = customBoat.trim() || currentMuniObj.boats[boatIndex] || currentMuniObj.boats[0];
+
+  const numericWeight = parseFloat(weightKg) || 0;
+  const isCrab = species === 'BLUE_SWIMMING_CRAB';
+  const estimatedSlurryKg = (numericWeight * (isCrab ? 1.5 : 1.0)).toFixed(1);
+  const estimatedBoxes = Math.ceil(numericWeight / 25) || 0;
+
+  const handleSubmitCatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!numericWeight || numericWeight <= 0) return;
+
+    setIsSubmitting(true);
+    setSuccessBanner(null);
+
+    const payload: Partial<CatchBatchItem> = {
+      species,
+      weightKg: numericWeight,
+      grade,
+      boatId: selectedBoat,
+      dockMunicipality: selectedMuni,
+      notes,
+      harvestDate: new Date().toISOString().split('T')[0],
+    };
+
+    try {
+      let created: CatchBatchItem | null = null;
+      if (isOfflineMode) {
+        created = await onAddBatchOffline(payload);
+        setSuccessBanner(
+          lang === 'en'
+            ? `Offline catch saved into IndexedDB! (Batch: ${created?.batchCode}). Will auto-sync when network is restored.`
+            : `Naka-save sa IndexedDB! (Batch: ${created?.batchCode}). Masabay sa server pag may koneksyon na.`
+        );
+      } else {
+        created = await onAddBatchOnline(payload);
+        setSuccessBanner(
+          lang === 'en'
+            ? `Catch recorded directly to SQLite database! (Batch: ${created?.batchCode})`
+            : `Narekord sa SQLite database! (Batch: ${created?.batchCode})`
+        );
+      }
+
+      if (created) {
+        setSelectedBatchForQr(created);
+        setIsQrModalOpen(true);
+      }
+    } catch (err: any) {
+      console.error('Failed to log catch:', err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const filteredBatches = batches.filter((b) => {
+    if (tableSpeciesFilter !== 'ALL' && b.species !== tableSpeciesFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      return (
+        b.batchCode.toLowerCase().includes(q) ||
+        b.boatId.toLowerCase().includes(q) ||
+        b.dockMunicipality.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  return (
+    <div className="space-y-8 animate-in fade-in duration-300">
+      {/* Offline Alert Badge */}
+      {isOfflineMode && (
+        <div className="bg-amber-50 border-l-4 border-amber-500 p-4 rounded-r-xl shadow-sm flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
+          <div className="text-xs">
+            <p className="font-bold text-amber-900">
+              {t.offlineBadge} ({pendingSyncCount} {t.pendingSyncCount})
+            </p>
+            <p className="text-amber-800 mt-0.5">
+              {lang === 'en'
+                ? 'Catches submitted now are securely cached in your browser IndexedDB with scannable QR labels. When Online mode is restored, all queued items auto-sync into SQLite.'
+                : 'Ang mga dakop masave sa memory sang imo browser upod ang QR code. Pagsiga sang internet, auto-sync ini sa sentral nga database.'}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Success Notification */}
+      {successBanner && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-4 rounded-xl shadow-sm flex items-center justify-between gap-3 animate-in slide-in-from-top-2">
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            <span className="text-xs font-semibold">{successBanner}</span>
+          </div>
+          <button
+            onClick={() => setSuccessBanner(null)}
+            className="text-xs font-bold text-emerald-700 hover:text-emerald-900 px-2 py-1"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Main Grid: Catch Form & DOST Specs */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* Form Container (7 Cols) */}
+        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6">
+          <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-800 flex items-center gap-2">
+                <Scale className="w-5 h-5 text-ocean-600" />
+                <span>{t.logCatchTitle}</span>
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">{t.logCatchSubtitle}</p>
+            </div>
+            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-ocean-50 text-ocean-700 border border-ocean-200">
+              DOST Form 2B Standard
+            </span>
+          </div>
+
+          <form onSubmit={handleSubmitCatch} className="space-y-5 text-xs">
+            {/* Commodity Toggle */}
+            <div>
+              <label className="block font-bold text-slate-700 mb-2">
+                {t.speciesLabel}
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSpecies('BLUE_SWIMMING_CRAB');
+                    setNotes('Inspected firm carapace, chilled immediately with seawater slurry.');
+                  }}
+                  className={`flex items-center gap-3 p-3 rounded-xl border transition-all text-left ${
+                    species === 'BLUE_SWIMMING_CRAB'
+                      ? 'border-crab-500 bg-crab-50/70 text-crab-950 ring-2 ring-crab-500/20 shadow-sm'
+                      : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="text-2xl">🦀</span>
+                  <div>
+                    <span className="font-extrabold block text-xs">
+                      {lang === 'en' ? 'Blue Swimming Crab' : 'Kasag'}
+                    </span>
+                    <span className="text-[11px] text-slate-500 italic block font-serif">
+                      Portunus pelagicus
+                    </span>
+                    <span className="text-[10px] text-crab-700 font-semibold block mt-0.5">
+                      Ice Slurry: 1.5 kg / kg catch
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSpecies('OYSTER');
+                    setNotes('Cultured oyster clusters, clean shell integrity verified.');
+                  }}
+                  className={`flex items-center gap-3 p-3 rounded-xl border transition-all text-left ${
+                    species === 'OYSTER'
+                      ? 'border-ocean-500 bg-ocean-50/70 text-ocean-950 ring-2 ring-ocean-500/20 shadow-sm'
+                      : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="text-2xl">🦪</span>
+                  <div>
+                    <span className="font-extrabold block text-xs">
+                      {lang === 'en' ? 'Oyster' : 'Talaba'}
+                    </span>
+                    <span className="text-[11px] text-slate-500 italic block font-serif">
+                      Crassostrea iredalei
+                    </span>
+                    <span className="text-[10px] text-ocean-700 font-semibold block mt-0.5">
+                      Ice Slurry: 1.0 kg / kg catch
+                    </span>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {/* Weight Input & Dynamic Ice-Slurry Preview */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+                  <span>{t.weightLabel}</span>
+                  <span className="text-[11px] text-slate-400 font-normal">Digital Scale Verification</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0.5"
+                    max="1500"
+                    required
+                    value={weightKg}
+                    onChange={(e) => setWeightKg(e.target.value)}
+                    placeholder={t.weightPlaceholder}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-extrabold text-slate-800 focus:outline-none focus:ring-2 focus:ring-ocean-500 focus:border-ocean-500 pr-12 shadow-inner"
+                  />
+                  <span className="absolute right-3.5 top-2.5 font-bold text-slate-400 text-xs">
+                    kg
+                  </span>
+                </div>
+              </div>
+
+              {/* Dynamic Readiness Preview */}
+              <div className="bg-sky-50/80 rounded-xl p-3 border border-sky-200/80 flex flex-col justify-between">
+                <span className="text-[11px] font-bold text-sky-900 flex items-center gap-1">
+                  <Snowflake className="w-3.5 h-3.5 text-sky-600" />
+                  {lang === 'en' ? 'Calculated Ice-Slurry Requirement' : 'Kinahanglan nga Yelo'}
+                </span>
+                <div className="flex items-baseline justify-between mt-1">
+                  <div>
+                    <span className="text-lg font-black text-sky-950">{estimatedSlurryKg}</span>
+                    <span className="text-xs font-semibold text-sky-700 ml-1">kg slurry</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-xs font-extrabold text-sky-900">{estimatedBoxes}</span>
+                    <span className="text-[11px] text-sky-700 ml-1">x 50L cold boxes</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Municipality & Landing Dock */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1.5 flex items-center gap-1">
+                  <Anchor className="w-3.5 h-3.5 text-ocean-600" />
+                  <span>{t.dockLabel}</span>
+                </label>
+                <select
+                  value={selectedMuni}
+                  onChange={(e) => {
+                    setSelectedMuni(e.target.value as Municipality);
+                    setBoatIndex(0);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-ocean-500 bg-white"
+                >
+                  {MUNICIPALITY_PRESETS.map((m) => (
+                    <option key={m.name} value={m.name}>
+                      {m.name} ({m.dock})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1.5 flex items-center gap-1">
+                  <Ship className="w-3.5 h-3.5 text-ocean-600" />
+                  <span>Assigned Cooperative & MSME</span>
+                </label>
+                <div className="p-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-700 text-[11px]">
+                  <p className="font-bold truncate">{currentMuniObj.coopName}</p>
+                  <p className="text-slate-500 text-[10px] truncate">MSME: {currentMuniObj.msmeName}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Boat Selection */}
+            <div>
+              <label className="block font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+                <span>{t.boatLabel}</span>
+                <span className="text-[10px] text-ocean-600 font-semibold">
+                  Registered Cooperative Fleet
+                </span>
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2">
+                {currentMuniObj.boats.map((b, idx) => (
+                  <button
+                    type="button"
+                    key={b}
+                    onClick={() => {
+                      setBoatIndex(idx);
+                      setCustomBoat('');
+                    }}
+                    className={`p-2 rounded-lg border text-left transition-colors ${
+                      boatIndex === idx && !customBoat
+                        ? 'border-ocean-500 bg-ocean-50/70 text-ocean-950 font-bold'
+                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <p className="text-xs truncate">{b}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Quality Grade & Notes */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1.5">
+                  {t.gradeLabel}
+                </label>
+                <select
+                  value={grade}
+                  onChange={(e) => setGrade(e.target.value as QualityGrade)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-ocean-500 bg-white"
+                >
+                  <option value="GRADE_A">{t.gradeA}</option>
+                  <option value="GRADE_B">{t.gradeB}</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1.5">
+                  {t.notesLabel}
+                </label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={t.notesPlaceholder}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-ocean-500"
+                />
+              </div>
+            </div>
+
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className={`w-full py-3.5 px-4 rounded-xl text-white font-extrabold text-sm shadow-md transition-all flex items-center justify-center gap-2 ${
+                isOfflineMode
+                  ? 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 shadow-amber-500/20'
+                  : 'bg-gradient-to-r from-ocean-600 via-sky-600 to-teal-600 hover:from-ocean-700 hover:to-teal-700 shadow-sky-500/20'
+              }`}
+            >
+              {isSubmitting ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  <span>{t.saving}</span>
+                </>
+              ) : (
+                <>
+                  <QrCode className="w-4 h-4" />
+                  <span>
+                    {isOfflineMode
+                      ? (lang === 'en' ? 'Save to IndexedDB & Generate QR Ticket' : 'I-save sa IndexedDB & Mag-himo sang QR')
+                      : t.submitCatchBtn}
+                  </span>
+                </>
+              )}
+            </button>
+          </form>
+        </div>
+
+        {/* Right Column: DOST Information & Offline Architecture (5 Cols) */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="bg-gradient-to-br from-slate-900 to-ocean-950 text-white rounded-2xl p-6 shadow-md border border-slate-800">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-3">
+              <span className="text-xs font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4" /> DOST Form No. 2B Calibration
+              </span>
+              <span className="text-[10px] bg-sky-900/80 text-sky-200 px-2 py-0.5 rounded font-mono">
+                CHMSU POC
+              </span>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {lang === 'en'
+                ? 'Every logged catch dynamically feeds into the corridor 7-day WMA harvest forecast and live cold-chain staging calculations for partnered MSMEs.'
+                : 'Kada narekord nga dakop ginagamit sa pagkalkular sang patubas kag kinahanglanon nga yelo sang mga planta sa Northern Negros.'}
+            </p>
+
+            <div className="bg-slate-800/80 rounded-xl p-3 mt-4 border border-slate-700 font-mono text-[11px] text-sky-200">
+              <p className="text-slate-400 text-[10px] uppercase font-sans mb-1 font-semibold">
+                Predictive Equation:
+              </p>
+              <code>Ŷ = α · WMA_catch · β(Ti · Lp) · γ(Ws)</code>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 mt-4 text-[11px]">
+              <div className="bg-slate-800/50 p-2.5 rounded-lg border border-slate-700/60">
+                <span className="text-slate-400 block text-[10px]">Crab Ice Slurry</span>
+                <strong className="text-amber-400 text-xs">1.5 kg / kg catch</strong>
+              </div>
+              <div className="bg-slate-800/50 p-2.5 rounded-lg border border-slate-700/60">
+                <span className="text-slate-400 block text-[10px]">Cold Box Crate</span>
+                <strong className="text-sky-300 text-xs">25 kg capacity</strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm text-xs">
+            <h3 className="font-extrabold text-slate-800 flex items-center gap-2 mb-2">
+              <HardDriveDownload className="w-4 h-4 text-ocean-600" />
+              <span>Offline-First IDB Architecture</span>
+            </h3>
+            <p className="text-slate-600 leading-relaxed">
+              Landing docks without cellular reception log catches directly to IndexedDB. Once online connectivity is restored, the queue auto-flushes into SQLite with zero duplicate tickets.
+            </p>
+            <div className="mt-3 flex items-center justify-between text-slate-500 font-medium pt-2 border-t border-slate-100">
+              <span>{lang === 'en' ? 'Offline Queue Status:' : 'Rekord nga Naka-offline:'}</span>
+              <span className="font-bold text-slate-800">
+                {pendingSyncCount} {lang === 'en' ? 'queued' : 'nahulat'}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Recent Landing Records Table */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 mb-4">
+          <div>
+            <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-ocean-600" />
+              <span>Corridor Landing Records</span>
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Northern Negros Corridor (E.B. Magalona, Silay City, Victorias City, Cadiz City)
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-48">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search batch/boat/dock..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-ocean-500"
+              />
+            </div>
+
+            <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs font-semibold">
+              <button
+                onClick={() => setTableSpeciesFilter('ALL')}
+                className={`px-2.5 py-1 rounded-md transition-colors ${
+                  tableSpeciesFilter === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                }`}
+              >
+                All
+              </button>
+              <button
+                onClick={() => setTableSpeciesFilter('BLUE_SWIMMING_CRAB')}
+                className={`px-2.5 py-1 rounded-md transition-colors ${
+                  tableSpeciesFilter === 'BLUE_SWIMMING_CRAB' ? 'bg-white text-crab-800 shadow-sm' : 'text-slate-600'
+                }`}
+              >
+                Crabs
+              </button>
+              <button
+                onClick={() => setTableSpeciesFilter('OYSTER')}
+                className={`px-2.5 py-1 rounded-md transition-colors ${
+                  tableSpeciesFilter === 'OYSTER' ? 'bg-white text-ocean-800 shadow-sm' : 'text-slate-600'
+                }`}
+              >
+                Oysters
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
+              <tr>
+                <th className="py-2.5 px-3">Batch Code</th>
+                <th className="py-2.5 px-3">Commodity</th>
+                <th className="py-2.5 px-3">Weight (kg)</th>
+                <th className="py-2.5 px-3">Boat / Vessel</th>
+                <th className="py-2.5 px-3">Dock Municipality</th>
+                <th className="py-2.5 px-3">Grade</th>
+                <th className="py-2.5 px-3">Ice Slurry (kg)</th>
+                <th className="py-2.5 px-3">Cold Boxes</th>
+                <th className="py-2.5 px-3">Status</th>
+                <th className="py-2.5 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredBatches.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="py-8 text-center text-slate-400">
+                    No catch records found matching your filters.
+                  </td>
+                </tr>
+              ) : (
+                filteredBatches.slice(0, 15).map((batch) => (
+                  <tr key={batch.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="py-2.5 px-3 font-mono font-bold text-ocean-700 whitespace-nowrap">
+                      {batch.batchCode}
+                      {batch.isOffline && (
+                        <span className="ml-1.5 text-[10px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-sans font-bold">
+                          offline
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <span className="font-semibold text-slate-800">
+                        {batch.species === 'BLUE_SWIMMING_CRAB' ? '🦀 Kasag' : '🦪 Talaba'}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <span className="font-bold text-slate-900">{batch.weightKg.toFixed(1)} kg</span>
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap text-slate-700 font-medium">
+                      {batch.boatId}
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap text-slate-600">
+                      <div>{batch.dockMunicipality}</div>
+                      <div className="text-[10px] text-slate-400 truncate max-w-[120px]">{batch.cooperative?.name}</div>
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          batch.grade === 'GRADE_A'
+                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                            : 'bg-amber-100 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        {batch.grade === 'GRADE_A' ? 'Grade A (Export)' : 'Grade B'}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-sky-800">
+                      {batch.iceSlurryKg} kg
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-amber-800">
+                      {batch.coldBoxes} units
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
+                          batch.status === 'RECEIVED'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : batch.status === 'IN_TRANSIT'
+                            ? 'bg-indigo-100 text-indigo-800'
+                            : batch.status === 'PRE_CHILLED'
+                            ? 'bg-sky-100 text-sky-800'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        {batch.status}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap text-right">
+                      <button
+                        onClick={() => {
+                          setSelectedBatchForQr(batch);
+                          setIsQrModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold text-xs transition-colors"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        <span>Inspect QR</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* QR Ticket Modal */}
+      <QrTicketModal
+        batch={selectedBatchForQr}
+        isOpen={isQrModalOpen}
+        onClose={() => setIsQrModalOpen(false)}
+        lang={lang}
+      />
+    </div>
+  );
+};

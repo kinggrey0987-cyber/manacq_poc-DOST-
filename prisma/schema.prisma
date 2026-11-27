@@ -1,0 +1,105 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Cooperative {
+  id           String       @id @default(uuid())
+  code         String       @unique // e.g., COOP-MAG, COOP-SLY, COOP-VIC, COOP-CDZ
+  name         String       // E.B. Magalona Coastal Fisherfolk Assoc., etc.
+  municipality String       // E.B. Magalona, Silay City, Victorias City, Cadiz City
+  landingDock  String       // Tomongtong Port, Mambulac Port, Daan Banwa Port, Banquerohan Fish Port
+  contactPhone String
+  batches      CatchBatch[]
+  createdAt    DateTime     @default(now())
+}
+
+model ProcessingMSME {
+  id           String       @id @default(uuid())
+  code         String       @unique // MSME-NBC, MSME-SCS, MSME-VMC, MSME-CFP
+  name         String       // Negros Blue Crab Exports Inc., Silay Cold-Chain Seafoods, etc.
+  municipality String
+  facilityType String       // Crab Canning, Cold Storage, Oyster Depuration, Fresh-Chill
+  contactPhone String
+  contactEmail String?
+  batches      CatchBatch[]
+  createdAt    DateTime     @default(now())
+}
+
+model CatchBatch {
+  id                String            @id @default(uuid())
+  batchCode         String            @unique
+  species           String            // BLUE_SWIMMING_CRAB or OYSTER
+  weightKg          Float
+  grade             String            // GRADE_A or GRADE_B
+  boatId            String            // e.g., F/B Sto. Niño (BF-MAG-011)
+  cooperativeId     String
+  cooperative       Cooperative       @relation(fields: [cooperativeId], references: [id], onDelete: Cascade)
+  msmeId            String
+  msme              ProcessingMSME    @relation(fields: [msmeId], references: [id], onDelete: Cascade)
+  dockMunicipality  String            // E.B. Magalona, Silay City, Victorias City, Cadiz City
+  status            String            @default("LANDED") // LANDED, PRE_CHILLED, IN_TRANSIT, RECEIVED
+  iceSlurryKg       Float
+  coldBoxes         Int
+  loggedAt          DateTime          @default(now())
+  syncedFromOffline Boolean           @default(false)
+  temperatureC      Float?            @default(2.4)
+  notes             String?
+  harvestDate       String            // YYYY-MM-DD
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  traceLogs         TraceabilityLog[]
+  smsLogs           SmsNotificationLog[]
+}
+
+model TraceabilityLog {
+  id           String     @id @default(uuid())
+  catchBatchId String
+  catchBatch   CatchBatch @relation(fields: [catchBatchId], references: [id], onDelete: Cascade)
+  stage        String     // LANDED, PRE_CHILLED, IN_TRANSIT, RECEIVED
+  actor        String
+  location     String
+  temperatureC Float
+  iceCondition String     // Sub-4°C Seawater Slurry, Flake Ice, Cold Room 2°C
+  remarks      String
+  timestamp    DateTime   @default(now())
+}
+
+model EnvironmentalCondition {
+  id            String   @id @default(uuid())
+  date          String   // YYYY-MM-DD
+  municipality  String
+  tideType      String   // Spring Tide, Moderate Tide, Neap Tide
+  tideIndex     Float    // 1.22, 1.00, 0.85
+  lunarPhase    String   // New Moon, Full Moon, First Quarter, Last Quarter
+  lunarCoeff    Float    // 1.18, 0.95
+  weatherStatus String   // Calm/Fair, Moderate Amihan, Gale Warning
+  weatherCoeff  Float    // 1.05, 0.80, 0.00
+  isGaleWarning Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([date, municipality])
+}
+
+model SmsNotificationLog {
+  id             String      @id @default(uuid())
+  recipientName  String
+  recipientPhone String
+  role           String      // MSME Processor, Fisherfolk Coop, Dock Officer, BFAR Inspector
+  language       String      // EN or HIL
+  messageBody    String
+  batchCode      String?
+  batch          CatchBatch? @relation(fields: [batchCode], references: [batchCode], onDelete: SetNull)
+  sentAt         DateTime    @default(now())
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
