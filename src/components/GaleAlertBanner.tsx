@@ -16,12 +16,21 @@ export const GaleAlertBanner: React.FC<GaleAlertBannerProps> = ({
   lang,
 }) => {
   const isSpringPeak = !isGaleWarning && simulationPreset === 'SPRING_TIDE_FULL_MOON';
+  const isLiveApi = !isGaleWarning && simulationPreset === 'LIVE_MARINE_API';
 
-  const weatherLabel = isSpringPeak
+  const weatherLabel = isLiveApi
+    ? 'Live Open-Meteo Marine + BFAR Verified'
+    : isSpringPeak
     ? 'Calm / Spring Waters (Ws: 1.05)'
     : 'Normal Amihan Breeze (Ws: 1.05)';
-  const tideLabel = isSpringPeak ? 'Spring Tide (Ti: 1.22)' : 'Moderate Tide (Ti: 1.00)';
-  const lunarLabel = isSpringPeak
+  const tideLabel = isLiveApi
+    ? 'Live Guimaras Strait Sea-Level Range'
+    : isSpringPeak
+    ? 'Spring Tide (Ti: 1.22)'
+    : 'Moderate Tide (Ti: 1.00)';
+  const lunarLabel = isLiveApi
+    ? 'Live Astronomical Moon Phase'
+    : isSpringPeak
     ? 'Full Moon Peak Crab Movement (Lp: 1.18)'
     : 'Quarter Moon Phase (Lp: 0.95)';
 

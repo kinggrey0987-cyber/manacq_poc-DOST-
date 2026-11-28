@@ -78,6 +78,14 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
     simulationPreset: string;
     isGaleWarningOverride: boolean;
     iceMultiplierLabel?: string;
+    liveTelemetry?: {
+      source: string;
+      tidalRangeM: number;
+      maxWaveM: number;
+      illuminationPct: number;
+      tideType: string;
+      lunarPhase: string;
+    } | null;
     summary: {
       totalProjectedYieldKg: number;
       totalRequiredIceSlurryKg: number;
@@ -263,6 +271,16 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
             <>
               <ShieldAlert className="w-4 h-4 text-red-600" />
               <span>BFAR Advisory: PAGASA Gale Warning (Standby)</span>
+            </>
+          ) : currentPreset === 'LIVE_MARINE_API' ? (
+            <>
+              <Waves className="w-4 h-4 text-teal-600" />
+              <span>
+                Live Open-Meteo + Moon
+                {forecastData?.liveTelemetry
+                  ? ` (${forecastData.liveTelemetry.tidalRangeM}m tide • ${forecastData.liveTelemetry.illuminationPct}% moon)`
+                  : ''}
+              </span>
             </>
           ) : currentPreset === 'SPRING_TIDE_FULL_MOON' ? (
             <>

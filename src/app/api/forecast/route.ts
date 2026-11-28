@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { Species, Municipality } from '@/lib/types';
 import { COMMODITY_CONFIG, computeHarvestForecast } from '@/lib/forecastingEngine';
+import { fetchLiveMarineForecast, LiveDailyMarineDay } from '@/lib/marineTelemetry';
 import { requireAuth } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -104,7 +105,35 @@ export async function GET(request: Request) {
         ? ['BLUE_SWIMMING_CRAB', 'OYSTER']
         : [selectedSpecies as Species];
 
+    // If LIVE_MARINE_API is active, fetch free 7-day Open-Meteo Marine + Astronomical Lunar telemetry
+    const liveMarineMap: Partial<Record<Municipality, LiveDailyMarineDay[]>> = {};
+    if (preset === 'LIVE_MARINE_API') {
+      const results = await Promise.all(
+        munisToProcess.map(async (muni) => ({
+          muni,
+          days: await fetchLiveMarineForecast(muni),
+        }))
+      );
+      for (const r of results) {
+        liveMarineMap[r.muni] = r.days;
+      }
+    }
+
     const resolveEnvForDate = (muni: Municipality, dateStr: string, applyTodayPreset: boolean) => {
+      if (preset === 'LIVE_MARINE_API' && applyTodayPreset && liveMarineMap[muni]?.[0]) {
+        const liveToday = liveMarineMap[muni]![0];
+        return {
+          tideIndex: liveToday.tideIndex,
+          tideType: liveToday.tideType,
+          lunarCoeff: liveToday.lunarCoeff,
+          lunarPhase: liveToday.lunarPhase,
+          weatherCoeff: isGaleWarningOverride ? 0.0 : liveToday.weatherCoeff,
+          weatherStatus: isGaleWarningOverride
+            ? 'PAGASA Gale Warning Active'
+            : liveToday.weatherStatus,
+        };
+      }
+
       const env = envConditions.find((e) => e.municipality === muni && e.date === dateStr) || {
         tideIndex: 1.0,
         tideType: 'Moderate Tide',
@@ -223,7 +252,7 @@ export async function GET(request: Request) {
       };
     });
 
-    // 7-Day Forward Outlook Series (from seeded EnvironmentalCondition schedule)
+    // 7-Day Forward Outlook Series (uses Live Open-Meteo + Lunar when LIVE_MARINE_API is active, otherwise seeded EnvironmentalCondition schedule)
     const rollingHistory: Record<string, Record<string, number[]>> = {};
     for (const muni of munisToProcess) {
       rollingHistory[muni] = {};
@@ -232,7 +261,12 @@ export async function GET(request: Request) {
       }
     }
 
-    const forwardSeries = forwardDates.map((d) => {
+    const activeForwardDates =
+      preset === 'LIVE_MARINE_API' && liveMarineMap[munisToProcess[0]]?.length
+        ? liveMarineMap[munisToProcess[0]]!.map((d) => d.date)
+        : forwardDates;
+
+    const forwardSeries = activeForwardDates.map((d, dayIdx) => {
       let predictedTotal = 0;
       let iceTotal = 0;
       let boxesTotal = 0;
@@ -242,7 +276,17 @@ export async function GET(request: Request) {
       for (const muni of munisToProcess) {
         for (const sp of speciesList) {
           const history = rollingHistory[muni][sp];
-          const env = resolveEnvForDate(muni, d, false);
+          const liveDay = preset === 'LIVE_MARINE_API' ? liveMarineMap[muni]?.[dayIdx] : undefined;
+          const env = liveDay
+            ? {
+                tideIndex: liveDay.tideIndex,
+                tideType: liveDay.tideType,
+                lunarCoeff: liveDay.lunarCoeff,
+                lunarPhase: liveDay.lunarPhase,
+                weatherCoeff: liveDay.weatherCoeff,
+                weatherStatus: liveDay.weatherStatus,
+              }
+            : resolveEnvForDate(muni, d, false);
           dayTide = `${env.tideType} (${env.tideIndex}x)`;
           dayLunar = `${env.lunarPhase} (${env.lunarCoeff}x)`;
 
@@ -289,6 +333,9 @@ export async function GET(request: Request) {
         ? '1.5x Crab / 1.0x Oyster'
         : `${COMMODITY_CONFIG[selectedSpecies as Species].iceMultiplier.toFixed(1)}x`;
 
+    const firstLive =
+      preset === 'LIVE_MARINE_API' ? liveMarineMap[munisToProcess[0]]?.[0] : undefined;
+
     return NextResponse.json({
       success: true,
       data: {
@@ -296,6 +343,16 @@ export async function GET(request: Request) {
         isGaleWarningOverride,
         latestDate,
         iceMultiplierLabel,
+        liveTelemetry: firstLive
+          ? {
+              source: firstLive.source,
+              tidalRangeM: firstLive.tidalRangeM,
+              maxWaveM: firstLive.maxWaveM,
+              illuminationPct: firstLive.illuminationPct,
+              tideType: firstLive.tideType,
+              lunarPhase: firstLive.lunarPhase,
+            }
+          : null,
         summary: {
           totalProjectedYieldKg: parseFloat(totalProjectedYieldKg.toFixed(1)),
           totalRequiredIceSlurryKg: parseFloat(totalRequiredIceSlurryKg.toFixed(1)),

@@ -235,6 +235,29 @@ async function testSuite() {
     body: JSON.stringify({ preset: 'NORMAL_AMIHAN' }),
   });
 
+  // Also verify Free Live Open-Meteo Marine + Astronomical Lunar mode
+  const liveApiRes = await fetch(`${BASE_URL}/api/settings/simulation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: bfar.cookie },
+    body: JSON.stringify({ preset: 'LIVE_MARINE_API' }),
+  });
+  assert.strictEqual(liveApiRes.status, 200);
+  const liveForecast = await (
+    await fetch(`${BASE_URL}/api/forecast?species=BLUE_SWIMMING_CRAB`, {
+      headers: { Cookie: msmeNegros.cookie },
+    })
+  ).json();
+  assert.strictEqual(liveForecast.data.simulationPreset, 'LIVE_MARINE_API');
+  assert.strictEqual(liveForecast.data.forwardSeries.length, 7);
+  assert(liveForecast.data.liveTelemetry?.source, 'Should return liveTelemetry source');
+
+  // Restore Normal Amihan default
+  await fetch(`${BASE_URL}/api/settings/simulation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: bfar.cookie },
+    body: JSON.stringify({ preset: 'NORMAL_AMIHAN' }),
+  });
+
   // Spoilage Analytics & SMS Outbox
   const spoilageRes = await fetch(`${BASE_URL}/api/analytics/spoilage`, {
     headers: { Cookie: bfar.cookie },

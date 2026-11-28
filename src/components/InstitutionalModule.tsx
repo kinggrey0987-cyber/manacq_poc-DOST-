@@ -246,7 +246,26 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4 text-xs">
+          <button
+            type="button"
+            disabled={updatingWeather}
+            onClick={() => handleSwitchPreset('LIVE_MARINE_API')}
+            className={`p-3 rounded-xl border text-left transition-all ${
+              simulationPreset === 'LIVE_MARINE_API' && !isGaleWarning
+                ? 'border-teal-500 bg-teal-50/80 text-teal-950 ring-2 ring-teal-500/20 font-bold shadow-sm'
+                : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+            }`}
+          >
+            <div className="flex items-center gap-2 mb-1 text-teal-700">
+              <Sparkles className="w-4 h-4" />
+              <span className="font-extrabold">Live Open-Meteo Tides + Moon</span>
+            </div>
+            <p className="text-[11px] text-slate-500 font-normal">
+              Free real-time 7-day Open-Meteo Marine sea-level tides &amp; astronomical moon phase (zero API key).
+            </p>
+          </button>
+
           <button
             type="button"
             disabled={updatingWeather}
