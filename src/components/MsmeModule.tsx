@@ -9,6 +9,7 @@ import {
   BatchStatus,
 } from '@/lib/types';
 import { Language, translations } from '@/lib/i18n';
+import { QrScanner } from './QrScanner';
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -48,7 +49,8 @@ interface MsmeModuleProps {
   lang: Language;
   onRefreshBatches: () => void;
   isGaleWarning: boolean;
-  onToggleGaleWarning: (active: boolean) => Promise<void>;
+  simulationPreset: string;
+  onSimulationUpdated: (preset: string, isGale: boolean) => void;
 }
 
 export const MsmeModule: React.FC<MsmeModuleProps> = ({
@@ -56,22 +58,25 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
   lang,
   onRefreshBatches,
   isGaleWarning,
-  onToggleGaleWarning,
+  simulationPreset,
+  onSimulationUpdated,
 }) => {
   const t = translations[lang];
 
-  // Filters
+  // Filters & View Mode
   const [filterSpecies, setFilterSpecies] = useState<'ALL' | Species>('ALL');
   const [filterMuni, setFilterMuni] = useState<string>('ALL');
+  const [chartViewMode, setChartViewMode] = useState<'forward' | 'backtest'>('forward');
 
-  // Simulation preset
-  const [currentPreset, setCurrentPreset] = useState<string>('NORMAL_AMIHAN');
+  // Simulation preset synced with parent
+  const [currentPreset, setCurrentPreset] = useState<string>(simulationPreset);
 
   // Forecast state
   const [forecastLoading, setForecastLoading] = useState<boolean>(true);
   const [forecastData, setForecastData] = useState<{
     simulationPreset: string;
     isGaleWarningOverride: boolean;
+    iceMultiplierLabel?: string;
     summary: {
       totalProjectedYieldKg: number;
       totalRequiredIceSlurryKg: number;
@@ -80,6 +85,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
     };
     forecasts: ForecastResult[];
     chartSeries: any[];
+    forwardSeries?: any[];
   } | null>(null);
 
   // SMS Logs
@@ -143,7 +149,19 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
     fetchSmsLogs();
   }, [isGaleWarning, currentPreset]);
 
-  // Handle Preset Switching
+  useEffect(() => {
+    setCurrentPreset(simulationPreset);
+  }, [simulationPreset]);
+
+  // Auto-select next logical cold-chain stage when switching active batch
+  useEffect(() => {
+    if (!activeBatch) return;
+    if (activeBatch.status === 'LANDED') setAdvanceStatus('PRE_CHILLED');
+    else if (activeBatch.status === 'PRE_CHILLED') setAdvanceStatus('IN_TRANSIT');
+    else setAdvanceStatus('RECEIVED');
+  }, [activeBatch?.id, activeBatch?.status]);
+
+  // Handle Preset Switching (single clean POST without duplicate alerts)
   const handleSwitchPreset = async (preset: string) => {
     try {
       const res = await fetch('/api/settings/simulation', {
@@ -152,8 +170,9 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
         body: JSON.stringify({ preset }),
       });
       if (res.ok) {
+        const json = await res.json();
         setCurrentPreset(preset);
-        await onToggleGaleWarning(preset === 'PAGASA_GALE_WARNING');
+        onSimulationUpdated(preset, Boolean(json.isGaleWarning));
         fetchForecast();
         fetchSmsLogs();
         onRefreshBatches();
@@ -186,8 +205,11 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
       });
 
       if (res.ok) {
+        const json = await res.json();
         setUpdateFeedback(
-          lang === 'en'
+          json.thermalBreach
+            ? `⚠️ THERMAL BREACH LOGGED: '${advanceStatus}' recorded at ${inputTempC}°C (>4.0°C limit). Automated spoilage risk SMS dispatched.`
+            : lang === 'en'
             ? `Cold-chain status successfully advanced to '${advanceStatus}' with verified temperature ${inputTempC}°C!`
             : `Na-update ang batch! Ang estado subong amo ang '${advanceStatus}' nga may ${inputTempC}°C.`
         );
@@ -198,6 +220,21 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
       console.error('Failed to advance batch status:', err);
     } finally {
       setIsUpdatingStatus(false);
+    }
+  };
+
+  const handleQrDecoded = (code: string) => {
+    setScanInputCode(code);
+    const found = batches.find(
+      (b) =>
+        b.batchCode.toLowerCase() === code.trim().toLowerCase() ||
+        b.id === code.trim()
+    );
+    if (found) {
+      setSelectedBatchId(found.id);
+      setUpdateFeedback(`📷 QR Scanned: Loaded batch ${found.batchCode} (${found.dockMunicipality})`);
+    } else {
+      setUpdateFeedback(`📷 QR Scanned (${code}), but no matching batch was found in ledger.`);
     }
   };
 
@@ -406,6 +443,32 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            {/* View Mode Switcher: Forward 7-Day Schedule vs Historical Backtest */}
+            <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 font-semibold">
+              <button
+                type="button"
+                onClick={() => setChartViewMode('forward')}
+                className={`px-2.5 py-1 rounded-md transition-colors ${
+                  chartViewMode === 'forward'
+                    ? 'bg-white text-ocean-700 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                7-Day Forward Outlook
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartViewMode('backtest')}
+                className={`px-2.5 py-1 rounded-md transition-colors ${
+                  chartViewMode === 'backtest'
+                    ? 'bg-white text-ocean-700 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Actual vs. Predicted
+              </button>
+            </div>
+
             <select
               value={filterSpecies}
               onChange={(e) => setFilterSpecies(e.target.value as any)}
@@ -435,57 +498,83 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
             <div className="h-full flex items-center justify-center text-xs text-slate-400">
               Calculating DOST predictive yield models...
             </div>
-          ) : forecastData?.chartSeries && forecastData.chartSeries.length > 0 ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={forecastData.chartSeries} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="colorPredicted" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0284c7" stopOpacity={0.4} />
-                    <stop offset="95%" stopColor="#0284c7" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#64748b' }} />
-                <YAxis unit=" kg" tick={{ fontSize: 11, fill: '#64748b' }} domain={[0, 'auto']} />
-                <Tooltip
-                  formatter={(val: any, name: string) => [
-                    `${val} kg`,
-                    name === 'predictedKg' ? 'Predicted Yield (DOST Form 2B)' : 'Actual Landed Volume',
-                  ]}
-                  contentStyle={{
-                    backgroundColor: '#ffffff',
-                    borderColor: '#cbd5e1',
-                    borderRadius: '8px',
-                    fontSize: '12px',
-                  }}
-                />
-                <Legend
-                  wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }}
-                  formatter={(value) =>
-                    value === 'predictedKg' ? 'Predicted Yield (Ŷ)' : 'Actual Landed Weight'
-                  }
-                />
-                <Area
-                  type="monotone"
-                  dataKey="predictedKg"
-                  stroke="#0284c7"
-                  strokeWidth={2.5}
-                  fillOpacity={1}
-                  fill="url(#colorPredicted)"
-                />
-                <Bar
-                  dataKey="actualKg"
-                  fill="#f97316"
-                  radius={[4, 4, 0, 0]}
-                  barSize={20}
-                />
-              </ComposedChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="h-full flex items-center justify-center text-xs text-slate-400">
-              No historical catch data found to generate forecast.
-            </div>
-          )}
+          ) : (() => {
+            const activeSeries =
+              chartViewMode === 'forward' && forecastData?.forwardSeries?.length
+                ? forecastData.forwardSeries
+                : forecastData?.chartSeries || [];
+            if (activeSeries.length === 0) {
+              return (
+                <div className="h-full flex items-center justify-center text-xs text-slate-400">
+                  No historical catch data found to generate forecast.
+                </div>
+              );
+            }
+            return (
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart data={activeSeries} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="colorPredicted" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#0284c7" stopOpacity={0.4} />
+                      <stop offset="95%" stopColor="#0284c7" stopOpacity={0.0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#64748b' }} />
+                  <YAxis unit=" kg" tick={{ fontSize: 11, fill: '#64748b' }} domain={[0, 'auto']} />
+                  <Tooltip
+                    formatter={(val: any, name: string) => [
+                      `${val} kg`,
+                      name === 'predictedKg'
+                        ? 'Predicted Yield (DOST Form 2B)'
+                        : name === 'iceSlurryKg'
+                        ? 'Required Ice Slurry'
+                        : 'Actual Landed Volume',
+                    ]}
+                    contentStyle={{
+                      backgroundColor: '#ffffff',
+                      borderColor: '#cbd5e1',
+                      borderRadius: '8px',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Legend
+                    wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }}
+                    formatter={(value) =>
+                      value === 'predictedKg'
+                        ? 'Predicted Yield (Ŷ)'
+                        : value === 'iceSlurryKg'
+                        ? 'Required Ice Slurry (kg)'
+                        : 'Actual Landed Weight'
+                    }
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="predictedKg"
+                    stroke="#0284c7"
+                    strokeWidth={2.5}
+                    fillOpacity={1}
+                    fill="url(#colorPredicted)"
+                  />
+                  {chartViewMode === 'forward' ? (
+                    <Bar
+                      dataKey="iceSlurryKg"
+                      fill="#0ea5e9"
+                      radius={[4, 4, 0, 0]}
+                      barSize={20}
+                    />
+                  ) : (
+                    <Bar
+                      dataKey="actualKg"
+                      fill="#f97316"
+                      radius={[4, 4, 0, 0]}
+                      barSize={20}
+                    />
+                  )}
+                </ComposedChart>
+              </ResponsiveContainer>
+            );
+          })()}
         </div>
 
         {/* Live Equation Inspection Card */}
@@ -520,7 +609,9 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
               <span className="text-sm font-extrabold text-ocean-700">
                 α:{forecastData.forecasts[0].alpha} β:{forecastData.forecasts[0].beta}
               </span>
-              <span className="text-[9px] text-slate-500 block">Ice Slurry: 1.5x</span>
+              <span className="text-[9px] text-slate-500 block">
+                Ice Slurry: {forecastData.iceMultiplierLabel || '1.5x'}
+              </span>
             </div>
           </div>
         )}
@@ -555,16 +646,12 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
             </button>
           </div>
 
-          {/* Webcam Simulator Container */}
+          {/* Live html5-qrcode Webcam Scanner */}
           {isCameraActive && (
-            <div className="bg-slate-900 rounded-xl p-4 text-center text-white space-y-2 border border-slate-700">
-              <div className="w-full h-36 border-2 border-dashed border-sky-400/80 rounded-lg flex flex-col items-center justify-center text-xs text-slate-300 relative overflow-hidden">
-                <div className="absolute inset-x-0 h-0.5 bg-sky-400 animate-pulse"></div>
-                <Scan className="w-8 h-8 text-sky-400 mb-2 animate-bounce" />
-                <p className="font-semibold text-white">Live Camera QR Scanner Active</p>
-                <p className="text-[10px] text-slate-400">Position QR Ticket in front of webcam</p>
-              </div>
-            </div>
+            <QrScanner
+              onScanSuccess={handleQrDecoded}
+              onClose={() => setIsCameraActive(false)}
+            />
           )}
 
           {/* Batch Code Search */}
@@ -647,9 +734,20 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                 </div>
                 <div>
                   <span className="text-slate-400 block">Current Cold-Chain Temp</span>
-                  <span className="text-emerald-700 font-extrabold text-sm flex items-center gap-1">
+                  <span
+                    className={`font-extrabold text-sm flex items-center gap-1 ${
+                      (activeBatch.temperatureC ?? 2.4) > 4.0 && activeBatch.status !== 'LANDED'
+                        ? 'text-red-600'
+                        : 'text-emerald-700'
+                    }`}
+                  >
                     <Thermometer className="w-3.5 h-3.5" />
                     <span>{activeBatch.temperatureC ?? 2.4}°C</span>
+                    {(activeBatch.temperatureC ?? 2.4) > 4.0 && activeBatch.status !== 'LANDED' && (
+                      <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 border border-red-200 font-bold">
+                        BREACH &gt;4°C
+                      </span>
+                    )}
                   </span>
                 </div>
               </div>

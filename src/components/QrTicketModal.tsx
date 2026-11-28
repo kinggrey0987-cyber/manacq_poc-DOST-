@@ -54,8 +54,8 @@ export const QrTicketModal: React.FC<QrTicketModalProps> = ({
   const isCrab = batch.species === 'BLUE_SWIMMING_CRAB';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200 print-only-modal-backdrop">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200 print-only-ticket">
         {/* Header */}
         <div className="bg-gradient-to-r from-ocean-700 via-sky-700 to-ocean-800 text-white p-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -186,7 +186,7 @@ export const QrTicketModal: React.FC<QrTicketModalProps> = ({
         </div>
 
         {/* Modal Actions */}
-        <div className="bg-slate-100 px-6 py-3.5 flex items-center justify-between border-t border-slate-200">
+        <div className="bg-slate-100 px-6 py-3.5 flex items-center justify-between border-t border-slate-200 no-print">
           <button
             onClick={handlePrint}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors shadow-sm"

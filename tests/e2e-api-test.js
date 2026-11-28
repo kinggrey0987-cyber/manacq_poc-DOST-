@@ -126,15 +126,21 @@ async function testSuite() {
   const forecastRes = await fetch(`${BASE_URL}/api/forecast?species=BLUE_SWIMMING_CRAB&municipality=ALL`);
   assert.strictEqual(forecastRes.status, 200);
   const forecastJson = await forecastRes.json();
-  const { summary, forecasts, chartSeries } = forecastJson.data;
+  const { summary, forecasts, chartSeries, forwardSeries, iceMultiplierLabel } = forecastJson.data;
 
   console.log(`   • Total Projected Yield: ${summary.totalProjectedYieldKg} kg`);
-  console.log(`   • Required Ice Slurry (1.5x): ${summary.totalRequiredIceSlurryKg} kg`);
+  console.log(`   • Required Ice Slurry (${iceMultiplierLabel}): ${summary.totalRequiredIceSlurryKg} kg`);
   console.log(`   • 50L Cold Boxes Needed: ${summary.totalColdBoxesNeeded}`);
   console.log(`   • MSME Dispatch Lead-Time Alert (>=150kg): ${summary.dispatchLeadTimeAlert}`);
   assert(summary.totalProjectedYieldKg > 0);
   assert.strictEqual(chartSeries.length, 7);
-  console.log('   ✅ 7-Day Harvest Yield Forecast and Cold-Chain calculations verified!');
+  assert.strictEqual(forwardSeries.length, 7, 'Should generate 7 forward schedule forecast days');
+  assert.strictEqual(iceMultiplierLabel, '1.5x');
+
+  const oysterForecastRes = await fetch(`${BASE_URL}/api/forecast?species=OYSTER&municipality=ALL`);
+  const oysterForecastJson = await oysterForecastRes.json();
+  assert.strictEqual(oysterForecastJson.data.iceMultiplierLabel, '1.0x');
+  console.log('   ✅ 7-Day Forward Outlook, Backtest, and dynamic Crab/Oyster multipliers verified!');
 
   // 6. Test Environment Simulation Presets & PAGASA Gale Warning Switch
   console.log('\n6️⃣ Testing Interactive Environment Simulation Presets (/api/settings/simulation)...');
@@ -202,7 +208,36 @@ async function testSuite() {
   assert.strictEqual(spData.municipalDistribution.length, 4);
   console.log('   ✅ Institutional Spoilage reduction KPIs verified successfully!');
 
-  console.log('\n🎉 ALL 8 E2E SELF-TEST VERIFICATION CHECKS PASSED WITH 100% SUCCESS!\n');
+  // 9. Test Thermal Breach Alert (>4.0°C during chilled custody)
+  console.log('\n9️⃣ Testing Cold-Chain Thermal Breach Alert (>4.0°C)...');
+  const breachRes = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      status: 'PRE_CHILLED',
+      actor: 'QA Sensor Audit',
+      location: 'Tomongtong Holding Station',
+      temperatureC: 6.4,
+      iceCondition: 'Flake Ice Melted',
+      remarks: 'Routine temp check.',
+    }),
+  });
+  const breachData = await breachRes.json();
+  assert.strictEqual(breachData.thermalBreach, true, 'Should detect >4.0°C thermal breach');
+  const breachSmsRes = await fetch(`${BASE_URL}/api/sms?search=SPOILAGE%20RISK%20ALERT`);
+  const breachSmsJson = await breachSmsRes.json();
+  assert(breachSmsJson.data.length > 0, 'Thermal breach should log SPOILAGE RISK ALERT SMS');
+  console.log('   ✅ Thermal breach (>4.0°C) flagged and automated SMS spoilage alert logged!');
+
+  // 10. Test PWA Assets & Service Worker Availability
+  console.log('\n🔟 Testing PWA Assets (/manifest.json, /sw.js, /icon.png, /icon-512.png, /favicon.ico)...');
+  for (const asset of ['/manifest.json', '/sw.js', '/icon.png', '/icon-512.png', '/favicon.ico']) {
+    const assetRes = await fetch(`${BASE_URL}${asset}`);
+    assert.strictEqual(assetRes.status, 200, `${asset} should return HTTP 200`);
+  }
+  console.log('   ✅ All PWA manifest, Service Worker, and icon assets served cleanly (HTTP 200).');
+
+  console.log('\n🎉 ALL 10 E2E SELF-TEST VERIFICATION CHECKS PASSED WITH 100% SUCCESS!\n');
 }
 
 testSuite().catch((err) => {

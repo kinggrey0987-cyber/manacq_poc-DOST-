@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { Species, Municipality } from '@/lib/types';
-import { computeHarvestForecast } from '@/lib/forecastingEngine';
+import { COMMODITY_CONFIG, computeHarvestForecast } from '@/lib/forecastingEngine';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +15,7 @@ const MUNICIPALITIES: Municipality[] = [
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const selectedSpecies = (searchParams.get('species') as Species) || 'BLUE_SWIMMING_CRAB';
+    const selectedSpecies = (searchParams.get('species') as Species | 'ALL') || 'BLUE_SWIMMING_CRAB';
     const selectedMunicipality = searchParams.get('municipality') || 'ALL';
 
     // 1. Check settings
@@ -23,9 +23,10 @@ export async function GET(request: Request) {
     const settingsMap = Object.fromEntries(settings.map((s) => [s.key, s.value]));
 
     const preset = settingsMap['simulation_preset'] || 'NORMAL_AMIHAN';
-    const isGaleWarningOverride = settingsMap['gale_warning_override'] === 'true' || preset === 'PAGASA_GALE_WARNING';
+    const isGaleWarningOverride =
+      settingsMap['gale_warning_override'] === 'true' || preset === 'PAGASA_GALE_WARNING';
 
-    // 2. Fetch environmental conditions
+    // 2. Fetch environmental conditions (past + 7-day forward schedules)
     const envConditions = await prisma.environmentalCondition.findMany({
       orderBy: { date: 'asc' },
     });
@@ -54,6 +55,13 @@ export async function GET(request: Request) {
     const last7Dates = sortedDates.slice(-7);
     const latestDate = sortedDates[sortedDates.length - 1] || '2026-11-19';
 
+    // Collect forward 7 days from seeded EnvironmentalCondition schedules
+    const envDatesSet = new Set<string>(envConditions.map((e) => e.date));
+    const forwardDates = Array.from(envDatesSet)
+      .filter((d) => d > latestDate)
+      .sort()
+      .slice(0, 7);
+
     const municipalForecasts: any[] = [];
     let totalProjectedYieldKg = 0;
     let totalRequiredIceSlurryKg = 0;
@@ -65,60 +73,69 @@ export async function GET(request: Request) {
         : [selectedMunicipality as Municipality];
 
     const speciesList: Species[] =
-      selectedSpecies === ('ALL' as any)
+      selectedSpecies === 'ALL'
         ? ['BLUE_SWIMMING_CRAB', 'OYSTER']
-        : [selectedSpecies];
+        : [selectedSpecies as Species];
+
+    const resolveEnvForDate = (muni: Municipality, dateStr: string, applyTodayPreset: boolean) => {
+      const env = envConditions.find((e) => e.municipality === muni && e.date === dateStr) || {
+        tideIndex: 1.0,
+        tideType: 'Moderate Tide',
+        lunarCoeff: 0.95,
+        lunarPhase: 'Quarter Moon',
+        weatherCoeff: 1.05,
+        weatherStatus: 'Calm/Fair',
+      };
+
+      let tideIndex = env.tideIndex;
+      let tideType = env.tideType;
+      let lunarCoeff = env.lunarCoeff;
+      let lunarPhase = env.lunarPhase;
+      let weatherCoeff = env.weatherCoeff;
+      let weatherStatus = env.weatherStatus;
+
+      if (applyTodayPreset) {
+        if (preset === 'SPRING_TIDE_FULL_MOON') {
+          tideIndex = 1.22;
+          tideType = 'Spring Tide';
+          lunarCoeff = 1.18;
+          lunarPhase = 'Full Moon Peak';
+          weatherCoeff = 1.05;
+          weatherStatus = 'Calm / Spring Tide Waters';
+        } else if (preset === 'NORMAL_AMIHAN') {
+          tideIndex = 1.0;
+          tideType = 'Moderate Tide';
+          lunarCoeff = 0.95;
+          lunarPhase = 'Quarter Moon';
+          weatherCoeff = 1.05;
+          weatherStatus = 'Normal Amihan (Calm/Fair)';
+        }
+      }
+
+      if (isGaleWarningOverride && applyTodayPreset) {
+        weatherCoeff = 0.0;
+        weatherStatus = 'PAGASA Gale Warning Active';
+      }
+
+      return { tideIndex, tideType, lunarCoeff, lunarPhase, weatherCoeff, weatherStatus };
+    };
 
     for (const muni of munisToProcess) {
       for (const sp of speciesList) {
-        // Collect 7 daily catches
-        const dailyCatches7Days = last7Dates.map((d) => {
-          return dailyMap[d]?.[muni]?.[sp] || 0;
-        });
-
-        // Find environmental condition for this municipality on latest date
-        let env = envConditions.find(
-          (e) => e.municipality === muni && e.date === latestDate
-        ) || {
-          tideIndex: 1.0,
-          tideType: 'Moderate Tide',
-          lunarCoeff: 1.18,
-          lunarPhase: 'Full Moon',
-          weatherCoeff: 1.05,
-          weatherStatus: 'Calm/Fair',
-        };
-
-        // Apply interactive preset adjustments
-        let effectiveTideIndex = env.tideIndex;
-        let effectiveTideType = env.tideType;
-        let effectiveLunarCoeff = env.lunarCoeff;
-        let effectiveLunarPhase = env.lunarPhase;
-        let effectiveWeatherCoeff = env.weatherCoeff;
-        let effectiveWeatherStatus = env.weatherStatus;
-
-        if (preset === 'SPRING_TIDE_FULL_MOON') {
-          effectiveTideIndex = 1.22;
-          effectiveTideType = 'Spring Tide';
-          effectiveLunarCoeff = 1.18;
-          effectiveLunarPhase = 'Full Moon Peak';
-          effectiveWeatherCoeff = 1.05;
-          effectiveWeatherStatus = 'Calm / Spring Tide Waters';
-        } else if (isGaleWarningOverride) {
-          effectiveWeatherCoeff = 0.00;
-          effectiveWeatherStatus = 'PAGASA Gale Warning Active';
-        }
+        const dailyCatches7Days = last7Dates.map((d) => dailyMap[d]?.[muni]?.[sp] || 0);
+        const env = resolveEnvForDate(muni, latestDate, true);
 
         const forecast = computeHarvestForecast({
           date: latestDate,
           municipality: muni,
           species: sp,
           historical7DayDailyCatches: dailyCatches7Days,
-          tideIndex: effectiveTideIndex,
-          tideType: effectiveTideType,
-          lunarCoeff: effectiveLunarCoeff,
-          lunarPhase: effectiveLunarPhase,
-          weatherCoeff: effectiveWeatherCoeff,
-          weatherStatus: effectiveWeatherStatus,
+          tideIndex: env.tideIndex,
+          tideType: env.tideType,
+          lunarCoeff: env.lunarCoeff,
+          lunarPhase: env.lunarPhase,
+          weatherCoeff: env.weatherCoeff,
+          weatherStatus: env.weatherStatus,
           isGaleWarningOverride,
         });
 
@@ -132,10 +149,11 @@ export async function GET(request: Request) {
       }
     }
 
-    // Generate 7-Day Composed / Area Chart Series
+    // 7-Day Historical Backtest Series (Actual vs. Predicted)
     const chartSeries = last7Dates.map((d) => {
       let actualTotal = 0;
       let predictedTotal = 0;
+      let iceTotal = 0;
 
       for (const muni of munisToProcess) {
         for (const sp of speciesList) {
@@ -146,17 +164,7 @@ export async function GET(request: Request) {
             .slice(Math.max(0, sortedDates.indexOf(d) - 6), sortedDates.indexOf(d) + 1)
             .map((histDate) => dailyMap[histDate]?.[muni]?.[sp] || 0);
 
-          let env = envConditions.find(
-            (e) => e.municipality === muni && e.date === d
-          ) || {
-            tideIndex: 1.0,
-            tideType: 'Moderate Tide',
-            lunarCoeff: 1.0,
-            lunarPhase: 'Quarter Moon',
-            weatherCoeff: 1.0,
-            weatherStatus: 'Fair',
-          };
-
+          const env = resolveEnvForDate(muni, d, d === latestDate);
           const isDayGale = isGaleWarningOverride && d === latestDate;
 
           const f = computeHarvestForecast({
@@ -164,28 +172,95 @@ export async function GET(request: Request) {
             municipality: muni,
             species: sp,
             historical7DayDailyCatches: historySlice,
-            tideIndex: (preset === 'SPRING_TIDE_FULL_MOON' && d === latestDate) ? 1.22 : env.tideIndex,
-            tideType: (preset === 'SPRING_TIDE_FULL_MOON' && d === latestDate) ? 'Spring Tide' : env.tideType,
-            lunarCoeff: (preset === 'SPRING_TIDE_FULL_MOON' && d === latestDate) ? 1.18 : env.lunarCoeff,
-            lunarPhase: (preset === 'SPRING_TIDE_FULL_MOON' && d === latestDate) ? 'Full Moon' : env.lunarPhase,
-            weatherCoeff: isDayGale ? 0.00 : env.weatherCoeff,
+            tideIndex: env.tideIndex,
+            tideType: env.tideType,
+            lunarCoeff: env.lunarCoeff,
+            lunarPhase: env.lunarPhase,
+            weatherCoeff: isDayGale ? 0.0 : env.weatherCoeff,
             weatherStatus: isDayGale ? 'PAGASA Gale Warning' : env.weatherStatus,
             isGaleWarningOverride: isDayGale,
           });
 
           predictedTotal += f.predictedYieldKg;
+          iceTotal += f.requiredIceSlurryKg;
         }
       }
 
       return {
-        date: d.slice(5), // MM-DD
+        date: d.slice(5),
         fullDate: d,
         actualKg: parseFloat(actualTotal.toFixed(1)),
         predictedKg: parseFloat(predictedTotal.toFixed(1)),
-        iceSlurryKg: parseFloat((predictedTotal * 1.35).toFixed(1)),
+        iceSlurryKg: parseFloat(iceTotal.toFixed(1)),
         isGale: isGaleWarningOverride && d === latestDate,
       };
     });
+
+    // 7-Day Forward Outlook Series (from seeded EnvironmentalCondition schedule)
+    const rollingHistory: Record<string, Record<string, number[]>> = {};
+    for (const muni of munisToProcess) {
+      rollingHistory[muni] = {};
+      for (const sp of speciesList) {
+        rollingHistory[muni][sp] = last7Dates.map((d) => dailyMap[d]?.[muni]?.[sp] || 0);
+      }
+    }
+
+    const forwardSeries = forwardDates.map((d) => {
+      let predictedTotal = 0;
+      let iceTotal = 0;
+      let boxesTotal = 0;
+      let dayTide = 'Moderate Tide';
+      let dayLunar = 'Quarter Moon';
+
+      for (const muni of munisToProcess) {
+        for (const sp of speciesList) {
+          const history = rollingHistory[muni][sp];
+          const env = resolveEnvForDate(muni, d, false);
+          dayTide = `${env.tideType} (${env.tideIndex}x)`;
+          dayLunar = `${env.lunarPhase} (${env.lunarCoeff}x)`;
+
+          const f = computeHarvestForecast({
+            date: d,
+            municipality: muni,
+            species: sp,
+            historical7DayDailyCatches: history,
+            tideIndex: env.tideIndex,
+            tideType: env.tideType,
+            lunarCoeff: env.lunarCoeff,
+            lunarPhase: env.lunarPhase,
+            weatherCoeff: isGaleWarningOverride ? 0.0 : env.weatherCoeff,
+            weatherStatus: isGaleWarningOverride ? 'PAGASA Gale Warning' : env.weatherStatus,
+            isGaleWarningOverride,
+          });
+
+          predictedTotal += f.predictedYieldKg;
+          iceTotal += f.requiredIceSlurryKg;
+          boxesTotal += f.coldBoxes50LNeeded;
+
+          // Slide forward window using baseline WMA if storm-halted, or predicted yield
+          rollingHistory[muni][sp] = [
+            ...history.slice(1),
+            isGaleWarningOverride ? f.wmaCatch : f.predictedYieldKg,
+          ];
+        }
+      }
+
+      return {
+        date: d.slice(5),
+        fullDate: d,
+        predictedKg: parseFloat(predictedTotal.toFixed(1)),
+        iceSlurryKg: parseFloat(iceTotal.toFixed(1)),
+        coldBoxes: boxesTotal,
+        tideLabel: dayTide,
+        lunarLabel: dayLunar,
+        isGale: isGaleWarningOverride,
+      };
+    });
+
+    const iceMultiplierLabel =
+      selectedSpecies === 'ALL'
+        ? '1.5x Crab / 1.0x Oyster'
+        : `${COMMODITY_CONFIG[selectedSpecies as Species].iceMultiplier.toFixed(1)}x`;
 
     return NextResponse.json({
       success: true,
@@ -193,6 +268,7 @@ export async function GET(request: Request) {
         simulationPreset: preset,
         isGaleWarningOverride,
         latestDate,
+        iceMultiplierLabel,
         summary: {
           totalProjectedYieldKg: parseFloat(totalProjectedYieldKg.toFixed(1)),
           totalRequiredIceSlurryKg: parseFloat(totalRequiredIceSlurryKg.toFixed(1)),
@@ -201,6 +277,7 @@ export async function GET(request: Request) {
         },
         forecasts: municipalForecasts,
         chartSeries,
+        forwardSeries,
       },
     });
   } catch (error: any) {

@@ -1,17 +1,32 @@
 'use client';
 
 import React from 'react';
-import { AlertTriangle, CloudSun, Waves, Moon, ShieldAlert } from 'lucide-react';
+import { CloudSun, Waves, Moon, ShieldAlert } from 'lucide-react';
 import { Language } from '@/lib/i18n';
 
 interface GaleAlertBannerProps {
   isGaleWarning: boolean;
+  simulationPreset?: string;
   lang: Language;
 }
 
-export const GaleAlertBanner: React.FC<GaleAlertBannerProps> = ({ isGaleWarning, lang }) => {
+export const GaleAlertBanner: React.FC<GaleAlertBannerProps> = ({
+  isGaleWarning,
+  simulationPreset = 'NORMAL_AMIHAN',
+  lang,
+}) => {
+  const isSpringPeak = !isGaleWarning && simulationPreset === 'SPRING_TIDE_FULL_MOON';
+
+  const weatherLabel = isSpringPeak
+    ? 'Calm / Spring Waters (Ws: 1.05)'
+    : 'Normal Amihan Breeze (Ws: 1.05)';
+  const tideLabel = isSpringPeak ? 'Spring Tide (Ti: 1.22)' : 'Moderate Tide (Ti: 1.00)';
+  const lunarLabel = isSpringPeak
+    ? 'Full Moon Peak Crab Movement (Lp: 1.18)'
+    : 'Quarter Moon Phase (Lp: 0.95)';
+
   return (
-    <div className="w-full">
+    <div className="w-full no-print">
       {isGaleWarning ? (
         <div className="bg-red-600 text-white px-4 py-3 shadow-md animate-pulse">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -44,21 +59,30 @@ export const GaleAlertBanner: React.FC<GaleAlertBannerProps> = ({ isGaleWarning,
             <div className="flex items-center gap-4">
               <span className="flex items-center gap-1.5 font-medium text-sky-800">
                 <CloudSun className="w-4 h-4 text-amber-500" />
-                <span>PAGASA Coastal: <strong>Calm to Moderate Waters (Ws: 1.05)</strong></span>
+                <span>
+                  PAGASA Coastal: <strong>{weatherLabel}</strong>
+                </span>
               </span>
               <span className="hidden md:inline-flex items-center gap-1.5 text-slate-600">
                 <Waves className="w-4 h-4 text-cyan-600" />
-                <span>Tidal Corridor: <strong>Spring Tide (Ti: 1.22)</strong></span>
+                <span>
+                  Tidal Corridor: <strong>{tideLabel}</strong>
+                </span>
               </span>
               <span className="hidden lg:inline-flex items-center gap-1.5 text-slate-600">
                 <Moon className="w-4 h-4 text-indigo-500" />
-                <span>Lunar Phase: <strong>Full Moon Peak Crab Movement (Lp: 1.18)</strong></span>
+                <span>
+                  Lunar Phase: <strong>{lunarLabel}</strong>
+                </span>
               </span>
             </div>
             <div className="flex items-center gap-2">
               <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
               <span className="text-slate-500 font-medium">
-                Live DOST Form No. 2B Calibration: <span className="text-emerald-700 font-bold">Crabs (α:1.0, β:1.05, γ:1.0)</span>
+                Live DOST Form No. 2B:{' '}
+                <span className="text-emerald-700 font-bold">
+                  Crabs (α:1.0, β:1.05) • Oysters (α:1.0, β:0.92)
+                </span>
               </span>
             </div>
           </div>

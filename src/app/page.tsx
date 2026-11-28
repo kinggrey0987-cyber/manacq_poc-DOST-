@@ -23,6 +23,8 @@ export default function HomePage() {
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [batches, setBatches] = useState<CatchBatchItem[]>([]);
   const [isGaleWarning, setIsGaleWarning] = useState<boolean>(false);
+  const [simulationPreset, setSimulationPreset] = useState<string>('NORMAL_AMIHAN');
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [pageLoading, setPageLoading] = useState<boolean>(true);
 
   // Check browser online status
@@ -58,7 +60,8 @@ export default function HomePage() {
       const simRes = await fetch('/api/settings/simulation');
       if (simRes.ok) {
         const simJson = await simRes.json();
-        setIsGaleWarning(simJson.isGaleWarning);
+        setIsGaleWarning(Boolean(simJson.isGaleWarning));
+        if (simJson.preset) setSimulationPreset(simJson.preset);
       }
     } catch (err) {
       console.error('Failed to load AquaTrace data:', err);
@@ -163,12 +166,17 @@ export default function HomePage() {
     return offlineItem;
   };
 
-  // Sync Pending Catches
+  // Sync Pending Catches (and auto-flush when Online mode is restored)
   const handleSyncPending = async () => {
     setIsSyncing(true);
     try {
       const result = await syncPendingCatches();
-      if (result.success) {
+      if (result.success && result.syncedCount > 0) {
+        setSyncNotice(
+          lang === 'en'
+            ? `Auto-synced ${result.syncedCount} offline catch batch(es) into SQLite database.`
+            : `Awtomatiko nga na-sync ang ${result.syncedCount} ka offline nga dakop sa SQLite database.`
+        );
         await loadData();
       }
     } catch (err) {
@@ -178,21 +186,15 @@ export default function HomePage() {
     }
   };
 
-  // Toggle Gale Warning
-  const handleToggleGaleWarning = async (active: boolean) => {
-    try {
-      const res = await fetch('/api/settings/gale-warning', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ active }),
-      });
-      if (res.ok) {
-        setIsGaleWarning(active);
-        await loadData();
-      }
-    } catch (err) {
-      console.error('Failed to toggle gale warning:', err);
+  useEffect(() => {
+    if (!isOfflineMode && pendingSyncCount > 0 && !isSyncing && !pageLoading) {
+      handleSyncPending();
     }
+  }, [isOfflineMode, pendingSyncCount]);
+
+  const handleSimulationUpdated = (preset: string, isGale: boolean) => {
+    setSimulationPreset(preset);
+    setIsGaleWarning(isGale);
   };
 
   return (
@@ -209,7 +211,25 @@ export default function HomePage() {
         isSyncing={isSyncing}
       />
 
-      <GaleAlertBanner isGaleWarning={isGaleWarning} lang={lang} />
+      <GaleAlertBanner
+        isGaleWarning={isGaleWarning}
+        simulationPreset={simulationPreset}
+        lang={lang}
+      />
+
+      {syncNotice && (
+        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 no-print">
+          <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between shadow-sm">
+            <span>✅ {syncNotice}</span>
+            <button
+              onClick={() => setSyncNotice(null)}
+              className="text-emerald-700 hover:text-emerald-950 font-bold px-2"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {pageLoading ? (
@@ -236,7 +256,8 @@ export default function HomePage() {
                 lang={lang}
                 onRefreshBatches={loadData}
                 isGaleWarning={isGaleWarning}
-                onToggleGaleWarning={handleToggleGaleWarning}
+                simulationPreset={simulationPreset}
+                onSimulationUpdated={handleSimulationUpdated}
               />
             )}
 
@@ -247,7 +268,7 @@ export default function HomePage() {
         )}
       </main>
 
-      <footer className="bg-slate-900 text-slate-400 border-t border-slate-800 text-xs py-8 mt-12">
+      <footer className="bg-slate-900 text-slate-400 border-t border-slate-800 text-xs py-8 mt-12 no-print">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row items-center justify-between gap-6">
             <div className="space-y-1 text-center md:text-left">

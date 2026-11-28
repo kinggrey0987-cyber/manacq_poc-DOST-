@@ -159,7 +159,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
     <div className="space-y-8 animate-in fade-in duration-300">
       {/* Offline Alert Badge */}
       {isOfflineMode && (
-        <div className="bg-amber-50 border-l-4 border-amber-500 p-4 rounded-r-xl shadow-sm flex items-start gap-3">
+        <div className="bg-amber-50 border-l-4 border-amber-500 p-4 rounded-r-xl shadow-sm flex items-start gap-3 no-print">
           <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
           <div className="text-xs">
             <p className="font-bold text-amber-900">
@@ -176,7 +176,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
 
       {/* Success Notification */}
       {successBanner && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-4 rounded-xl shadow-sm flex items-center justify-between gap-3 animate-in slide-in-from-top-2">
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-4 rounded-xl shadow-sm flex items-center justify-between gap-3 animate-in slide-in-from-top-2 no-print">
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
             <span className="text-xs font-semibold">{successBanner}</span>
@@ -191,7 +191,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
       )}
 
       {/* Main Grid: Catch Form & DOST Specs */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 no-print">
         {/* Form Container (7 Cols) */}
         <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6">
           <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
@@ -374,6 +374,14 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                   </button>
                 ))}
               </div>
+              <input
+                type="text"
+                value={customBoat}
+                onChange={(e) => setCustomBoat(e.target.value)}
+                placeholder={t.customBoatPlaceholder}
+                aria-label={t.customBoatLabel}
+                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-ocean-500"
+              />
             </div>
 
             {/* Quality Grade & Notes */}
@@ -491,16 +499,14 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
       </div>
 
       {/* Recent Landing Records Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 no-print">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 mb-4">
           <div>
             <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2">
               <Clock className="w-4 h-4 text-ocean-600" />
-              <span>Corridor Landing Records</span>
+              <span>{t.recentCatchesTitle}</span>
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Northern Negros Corridor (E.B. Magalona, Silay City, Victorias City, Cadiz City)
-            </p>
+            <p className="text-xs text-slate-500 mt-0.5">{t.recentCatchesSubtitle}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -510,7 +516,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search batch/boat/dock..."
+                placeholder={t.searchPlaceholder}
                 className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-ocean-500"
               />
             </div>
@@ -522,7 +528,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                   tableSpeciesFilter === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
                 }`}
               >
-                All
+                {t.filterAll}
               </button>
               <button
                 onClick={() => setTableSpeciesFilter('BLUE_SWIMMING_CRAB')}
@@ -530,7 +536,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                   tableSpeciesFilter === 'BLUE_SWIMMING_CRAB' ? 'bg-white text-crab-800 shadow-sm' : 'text-slate-600'
                 }`}
               >
-                Crabs
+                {t.filterCrabs}
               </button>
               <button
                 onClick={() => setTableSpeciesFilter('OYSTER')}
@@ -538,7 +544,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                   tableSpeciesFilter === 'OYSTER' ? 'bg-white text-ocean-800 shadow-sm' : 'text-slate-600'
                 }`}
               >
-                Oysters
+                {t.filterOysters}
               </button>
             </div>
           </div>
@@ -549,16 +555,16 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
               <tr>
-                <th className="py-2.5 px-3">Batch Code</th>
-                <th className="py-2.5 px-3">Commodity</th>
-                <th className="py-2.5 px-3">Weight (kg)</th>
-                <th className="py-2.5 px-3">Boat / Vessel</th>
-                <th className="py-2.5 px-3">Dock Municipality</th>
-                <th className="py-2.5 px-3">Grade</th>
-                <th className="py-2.5 px-3">Ice Slurry (kg)</th>
-                <th className="py-2.5 px-3">Cold Boxes</th>
-                <th className="py-2.5 px-3">Status</th>
-                <th className="py-2.5 px-3 text-right">Actions</th>
+                <th className="py-2.5 px-3">{t.colBatch}</th>
+                <th className="py-2.5 px-3">{t.colCommodity}</th>
+                <th className="py-2.5 px-3">{t.colWeight}</th>
+                <th className="py-2.5 px-3">{t.colBoat}</th>
+                <th className="py-2.5 px-3">{t.colDock}</th>
+                <th className="py-2.5 px-3">{t.colGrade}</th>
+                <th className="py-2.5 px-3">{t.colSlurry}</th>
+                <th className="py-2.5 px-3">{t.colBoxes}</th>
+                <th className="py-2.5 px-3">{t.colStatus}</th>
+                <th className="py-2.5 px-3 text-right">{t.colActions}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -602,7 +608,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                             : 'bg-amber-100 text-amber-800 border border-amber-200'
                         }`}
                       >
-                        {batch.grade === 'GRADE_A' ? 'Grade A (Export)' : 'Grade B'}
+                        {batch.grade === 'GRADE_A' ? t.gradeALabel : t.gradeBLabel}
                       </span>
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-sky-800">
@@ -623,7 +629,13 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                             : 'bg-slate-100 text-slate-700'
                         }`}
                       >
-                        {batch.status}
+                        {batch.status === 'RECEIVED'
+                          ? t.statusReceived
+                          : batch.status === 'IN_TRANSIT'
+                          ? t.statusInTransit
+                          : batch.status === 'PRE_CHILLED'
+                          ? t.statusPreChilled
+                          : t.statusLanded}
                       </span>
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap text-right">
@@ -635,7 +647,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold text-xs transition-colors"
                       >
                         <QrCode className="w-3.5 h-3.5" />
-                        <span>Inspect QR</span>
+                        <span>{t.inspectQrBtn}</span>
                       </button>
                     </td>
                   </tr>

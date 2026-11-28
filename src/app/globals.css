@@ -43,3 +43,24 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+/* Print isolation for Official DOST QR Batch Ticket */
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only-modal-backdrop {
+    position: static !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+  .print-only-ticket {
+    box-shadow: none !important;
+    border: 2px solid #0f172a !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+  }
+}
