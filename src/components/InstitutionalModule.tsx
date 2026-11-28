@@ -25,18 +25,30 @@ import {
   Send,
   Filter,
   CheckCircle2,
+  Sun,
+  Moon,
+  ShieldAlert,
+  Sparkles,
 } from 'lucide-react';
 
 interface InstitutionalModuleProps {
   batches: CatchBatchItem[];
   lang: Language;
+  isGaleWarning: boolean;
+  simulationPreset: string;
+  onSimulationUpdated: (preset: string, isGale: boolean) => void;
 }
 
 export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
   batches,
   lang,
+  isGaleWarning,
+  simulationPreset,
+  onSimulationUpdated,
 }) => {
   const t = translations[lang];
+  const [updatingWeather, setUpdatingWeather] = useState<boolean>(false);
+  const [weatherFeedback, setWeatherFeedback] = useState<string | null>(null);
 
   const [analyticsLoading, setAnalyticsLoading] = useState<boolean>(true);
   const [analyticsData, setAnalyticsData] = useState<{
@@ -158,6 +170,32 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
     document.body.removeChild(link);
   };
 
+  const handleSwitchPreset = async (preset: string) => {
+    setUpdatingWeather(true);
+    setWeatherFeedback(null);
+    try {
+      const res = await fetch('/api/settings/simulation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ preset }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        onSimulationUpdated(preset, Boolean(json.isGaleWarning));
+        setWeatherFeedback(
+          json.isGaleWarning
+            ? 'PAGASA Gale Warning #3 Broadcasted! MSME forecasts halted to 0.0 kg and emergency SMS alerts sent to all 4 cooperatives & plants.'
+            : `Corridor weather advisory updated to ${preset}. Normal DOST Form 2B forecasting active.`
+        );
+        fetchSmsLogs();
+      }
+    } catch (err) {
+      console.error('Failed to broadcast PAGASA advisory:', err);
+    } finally {
+      setUpdatingWeather(false);
+    }
+  };
+
   const formatPhp = (val: number) => {
     return new Intl.NumberFormat('en-PH', {
       style: 'currency',
@@ -189,6 +227,89 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
           <Download className="w-4 h-4 text-sky-400" />
           <span>Export Registry CSV</span>
         </button>
+      </div>
+
+      {/* Official BFAR PAGASA Coastal Advisory & Gale Warning Control Panel */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <div>
+            <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-teal-600" />
+              <span>Official BFAR / PAGASA Coastal Weather &amp; Gale Warning Authority</span>
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Only BFAR / MAO can issue corridor-wide storm warnings. Changes immediately update DOST Form 2B forecasts and dispatch SMS alerts to MSMEs and Cooperatives.
+            </p>
+          </div>
+          <span className="text-[11px] font-mono font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+            Active: {simulationPreset}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4 text-xs">
+          <button
+            type="button"
+            disabled={updatingWeather}
+            onClick={() => handleSwitchPreset('NORMAL_AMIHAN')}
+            className={`p-3 rounded-xl border text-left transition-all ${
+              simulationPreset === 'NORMAL_AMIHAN' && !isGaleWarning
+                ? 'border-emerald-500 bg-emerald-50/80 text-emerald-950 ring-2 ring-emerald-500/20 font-bold shadow-sm'
+                : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+            }`}
+          >
+            <div className="flex items-center gap-2 mb-1 text-emerald-700">
+              <Sun className="w-4 h-4" />
+              <span className="font-extrabold">{t.simPresetNormal}</span>
+            </div>
+            <p className="text-[11px] text-slate-500 font-normal">
+              Moderate Amihan breeze (Ti=1.00, Lp=0.95, Ws=1.05). Normal harvesting &amp; cold-chain dispatch.
+            </p>
+          </button>
+
+          <button
+            type="button"
+            disabled={updatingWeather}
+            onClick={() => handleSwitchPreset('SPRING_TIDE_FULL_MOON')}
+            className={`p-3 rounded-xl border text-left transition-all ${
+              simulationPreset === 'SPRING_TIDE_FULL_MOON' && !isGaleWarning
+                ? 'border-sky-500 bg-sky-50/80 text-sky-950 ring-2 ring-sky-500/20 font-bold shadow-sm'
+                : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+            }`}
+          >
+            <div className="flex items-center gap-2 mb-1 text-sky-700">
+              <Moon className="w-4 h-4" />
+              <span className="font-extrabold">{t.simPresetSpring}</span>
+            </div>
+            <p className="text-[11px] text-slate-500 font-normal">
+              Spring Tide + Full Moon surge (Ti=1.22, Lp=1.18). Alerts MSMEs of peak incoming catches.
+            </p>
+          </button>
+
+          <button
+            type="button"
+            disabled={updatingWeather}
+            onClick={() => handleSwitchPreset('PAGASA_GALE_WARNING')}
+            className={`p-3 rounded-xl border text-left transition-all ${
+              isGaleWarning || simulationPreset === 'PAGASA_GALE_WARNING'
+                ? 'border-red-500 bg-red-50 text-red-950 ring-2 ring-red-500/20 font-bold shadow-sm'
+                : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+            }`}
+          >
+            <div className="flex items-center gap-2 mb-1 text-red-700">
+              <ShieldAlert className="w-4 h-4" />
+              <span className="font-extrabold">{t.simPresetGale}</span>
+            </div>
+            <p className="text-[11px] text-slate-500 font-normal">
+              Sets Ws=0.00. Halts all forecasts to 0 kg and broadcasts emergency SMS alerts to all ports &amp; plants.
+            </p>
+          </button>
+        </div>
+
+        {weatherFeedback && (
+          <p className="mt-3 text-xs font-semibold px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-800">
+            📢 {weatherFeedback}
+          </p>
+        )}
       </div>
 
       {/* Spoilage Reduction KPI Grid */}

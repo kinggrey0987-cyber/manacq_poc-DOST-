@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { Municipality } from '@/lib/types';
+import { requireAuth } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
+  const auth = await requireAuth(['BFAR_ANALYST']);
+  if (auth.errorResponse) return auth.errorResponse;
   try {
     const batches = await prisma.catchBatch.findMany({
       orderBy: { harvestDate: 'asc' },

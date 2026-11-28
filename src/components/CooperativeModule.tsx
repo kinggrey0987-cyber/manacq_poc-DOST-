@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { CatchBatchItem, Species, QualityGrade, Municipality } from '@/lib/types';
+import React, { useState, useEffect } from 'react';
+import { CatchBatchItem, Species, QualityGrade, Municipality, SessionUser } from '@/lib/types';
 import { Language, translations } from '@/lib/i18n';
 import { QrTicketModal } from './QrTicketModal';
 import {
@@ -20,10 +20,12 @@ import {
 } from 'lucide-react';
 
 interface CooperativeModuleProps {
+  currentUser: SessionUser;
   batches: CatchBatchItem[];
   onAddBatchOnline: (data: Partial<CatchBatchItem>) => Promise<CatchBatchItem | null>;
   onAddBatchOffline: (data: Partial<CatchBatchItem>) => Promise<CatchBatchItem | null>;
   isOfflineMode: boolean;
+  isGaleWarning: boolean;
   lang: Language;
   pendingSyncCount: number;
 }
@@ -60,25 +62,58 @@ const MUNICIPALITY_PRESETS = [
 ];
 
 export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
+  currentUser,
   batches,
   onAddBatchOnline,
   onAddBatchOffline,
   isOfflineMode,
+  isGaleWarning,
   lang,
   pendingSyncCount,
 }) => {
   const t = translations[lang];
 
+  // Lock municipality strictly to authenticated Cooperative Officer's assigned port
+  const assignedMuni: Municipality = currentUser.municipality || 'E.B. Magalona';
+
   // Form State
   const [species, setSpecies] = useState<Species>('BLUE_SWIMMING_CRAB');
   const [weightKg, setWeightKg] = useState<string>('55.0');
-  const [selectedMuni, setSelectedMuni] = useState<Municipality>('E.B. Magalona');
   const [boatIndex, setBoatIndex] = useState<number>(0);
   const [customBoat, setCustomBoat] = useState<string>('');
   const [grade, setGrade] = useState<QualityGrade>('GRADE_A');
   const [notes, setNotes] = useState<string>('Inspected firm carapace, chilled immediately with seawater slurry.');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
+
+  // Option A: Dock-Only Forecast & Ice Prep state
+  const [dockForecast, setDockForecast] = useState<{
+    predictedYieldKg: number;
+    requiredIceSlurryKg: number;
+    coldBoxes50LNeeded: number;
+    notes: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (isOfflineMode) return;
+    let cancelled = false;
+    fetch(`/api/forecast?species=${species}&municipality=${encodeURIComponent(assignedMuni)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!cancelled && json?.success && json.data?.summary) {
+          setDockForecast({
+            predictedYieldKg: json.data.summary.totalProjectedYieldKg,
+            requiredIceSlurryKg: json.data.summary.totalRequiredIceSlurryKg,
+            coldBoxes50LNeeded: json.data.summary.totalColdBoxesNeeded,
+            notes: json.data.forecasts?.[0]?.notes || '',
+          });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [species, assignedMuni, isOfflineMode, isGaleWarning, batches.length]);
 
   // QR Modal State
   const [selectedBatchForQr, setSelectedBatchForQr] = useState<CatchBatchItem | null>(null);
@@ -88,7 +123,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
   const [tableSpeciesFilter, setTableSpeciesFilter] = useState<'ALL' | Species>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  const currentMuniObj = MUNICIPALITY_PRESETS.find((m) => m.name === selectedMuni) || MUNICIPALITY_PRESETS[0];
+  const currentMuniObj = MUNICIPALITY_PRESETS.find((m) => m.name === assignedMuni) || MUNICIPALITY_PRESETS[0];
   const selectedBoat = customBoat.trim() || currentMuniObj.boats[boatIndex] || currentMuniObj.boats[0];
 
   const numericWeight = parseFloat(weightKg) || 0;
@@ -108,7 +143,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
       weightKg: numericWeight,
       grade,
       boatId: selectedBoat,
-      dockMunicipality: selectedMuni,
+      dockMunicipality: assignedMuni,
       notes,
       harvestDate: new Date().toISOString().split('T')[0],
     };
@@ -312,27 +347,16 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
               </div>
             </div>
 
-            {/* Municipality & Landing Dock */}
+            {/* Locked Municipality & Landing Dock (RBAC Port Isolation) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block font-bold text-slate-700 mb-1.5 flex items-center gap-1">
                   <Anchor className="w-3.5 h-3.5 text-ocean-600" />
                   <span>{t.dockLabel}</span>
                 </label>
-                <select
-                  value={selectedMuni}
-                  onChange={(e) => {
-                    setSelectedMuni(e.target.value as Municipality);
-                    setBoatIndex(0);
-                  }}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-ocean-500 bg-white"
-                >
-                  {MUNICIPALITY_PRESETS.map((m) => (
-                    <option key={m.name} value={m.name}>
-                      {m.name} ({m.dock})
-                    </option>
-                  ))}
-                </select>
+                <div className="w-full px-3 py-2 rounded-xl border border-sky-200 bg-sky-50/70 text-xs font-bold text-ocean-900">
+                  {assignedMuni} ({currentMuniObj.dock})
+                </div>
               </div>
 
               <div>
@@ -443,8 +467,79 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
           </form>
         </div>
 
-        {/* Right Column: DOST Information & Offline Architecture (5 Cols) */}
+        {/* Right Column: Option A Dock-Only Forecast + Offline Info (5 Cols) */}
         <div className="lg:col-span-5 space-y-5">
+          {/* Option A: Dock-Only Expected Landing & Ice Prep Card */}
+          <div className="bg-white rounded-2xl p-5 border border-sky-200 shadow-sm text-xs space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <span className="font-extrabold text-ocean-900 flex items-center gap-1.5 text-sm">
+                <Snowflake className="w-4 h-4 text-sky-600" />
+                <span>
+                  {lang === 'en'
+                    ? `${assignedMuni} Dock Forecast & Ice Prep`
+                    : `Patubas kag Yelo sa ${assignedMuni}`}
+                </span>
+              </span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+                Own Port Only
+              </span>
+            </div>
+
+            {isGaleWarning ? (
+              <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-900">
+                <p className="font-extrabold text-xs">
+                  {lang === 'en'
+                    ? '0.0 kg — HALTED (BFAR Gale Warning)'
+                    : '0.0 kg — GINPAUNTAT (May Gale Warning)'}
+                </p>
+                <p className="text-[11px] text-red-700 mt-1">
+                  {lang === 'en'
+                    ? 'Do not deploy crab boats. Keep ice slurry tubs on standby.'
+                    : 'Indi magpalawod subong. Hupti ang yelo sa port.'}
+                </p>
+              </div>
+            ) : dockForecast ? (
+              <div className="grid grid-cols-3 gap-2">
+                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                  <span className="text-[10px] text-slate-500 block font-semibold">
+                    {lang === 'en' ? 'Expected Catch' : 'Ginapaabot'}
+                  </span>
+                  <strong className="text-base font-black text-slate-900">
+                    {dockForecast.predictedYieldKg} kg
+                  </strong>
+                </div>
+                <div className="bg-sky-50 p-2.5 rounded-xl border border-sky-200">
+                  <span className="text-[10px] text-sky-800 block font-semibold">
+                    {lang === 'en' ? 'Prep Slurry' : 'Preparar Yelo'}
+                  </span>
+                  <strong className="text-base font-black text-sky-950">
+                    {dockForecast.requiredIceSlurryKg} kg
+                  </strong>
+                </div>
+                <div className="bg-amber-50 p-2.5 rounded-xl border border-amber-200">
+                  <span className="text-[10px] text-amber-800 block font-semibold">
+                    {lang === 'en' ? '50L Boxes' : '50L Box'}
+                  </span>
+                  <strong className="text-base font-black text-amber-950">
+                    {dockForecast.coldBoxes50LNeeded}
+                  </strong>
+                </div>
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-400">
+                {isOfflineMode
+                  ? 'Offline mode active — forecast refreshes automatically upon reconnect.'
+                  : 'Loading dock forecast...'}
+              </p>
+            )}
+
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              {lang === 'en'
+                ? 'Scoped strictly to your landing port so officers can pre-chill slurry tubs before dawn boats return.'
+                : 'Para lamang sa imo dungkaan agud makapreparar sang yelo antes mag-abot ang mga bangka.'}
+            </p>
+          </div>
+
           <div className="bg-gradient-to-br from-slate-900 to-ocean-950 text-white rounded-2xl p-6 shadow-md border border-slate-800">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-3">
               <span className="text-xs font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1.5">

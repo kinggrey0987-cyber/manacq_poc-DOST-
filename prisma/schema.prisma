@@ -15,6 +15,7 @@ model Cooperative {
   landingDock  String       // Tomongtong Port, Mambulac Port, Daan Banwa Port, Banquerohan Fish Port
   contactPhone String
   batches      CatchBatch[]
+  users        User[]
   createdAt    DateTime     @default(now())
 }
 
@@ -27,7 +28,22 @@ model ProcessingMSME {
   contactPhone String
   contactEmail String?
   batches      CatchBatch[]
+  users        User[]
   createdAt    DateTime     @default(now())
+}
+
+model User {
+  id            String          @id @default(uuid())
+  username      String          @unique
+  fullName      String
+  passwordHash  String
+  role          String          // COOPERATIVE_OFFICER | MSME_OPERATOR | BFAR_ANALYST
+  municipality  String?         // Null for BFAR_ANALYST (corridor-wide)
+  cooperativeId String?
+  cooperative   Cooperative?    @relation(fields: [cooperativeId], references: [id], onDelete: SetNull)
+  msmeId        String?
+  msme          ProcessingMSME? @relation(fields: [msmeId], references: [id], onDelete: SetNull)
+  createdAt     DateTime        @default(now())
 }
 
 model CatchBatch {
@@ -47,6 +63,7 @@ model CatchBatch {
   coldBoxes         Int
   loggedAt          DateTime          @default(now())
   syncedFromOffline Boolean           @default(false)
+  loggedByUserId    String?
   temperatureC      Float?            @default(2.4)
   notes             String?
   harvestDate       String            // YYYY-MM-DD

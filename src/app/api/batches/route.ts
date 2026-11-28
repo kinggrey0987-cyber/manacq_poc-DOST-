@@ -1,9 +1,14 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { requireAuth } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
+  const auth = await requireAuth();
+  if (auth.errorResponse) return auth.errorResponse;
+  const { user } = auth;
+
   try {
     const { searchParams } = new URL(request.url);
     const species = searchParams.get('species');
@@ -13,8 +18,23 @@ export async function GET(request: Request) {
 
     const where: any = {};
     if (species && species !== 'ALL') where.species = species;
-    if (municipality && municipality !== 'ALL') where.dockMunicipality = municipality;
     if (status && status !== 'ALL') where.status = status;
+
+    // Strict Role & Facility Scoping
+    if (user.role === 'COOPERATIVE_OFFICER') {
+      if (!user.cooperativeId) {
+        return NextResponse.json({ success: true, data: [] });
+      }
+      where.cooperativeId = user.cooperativeId;
+    } else if (user.role === 'MSME_OPERATOR') {
+      if (!user.msmeId) {
+        return NextResponse.json({ success: true, data: [] });
+      }
+      where.msmeId = user.msmeId;
+    } else {
+      // BFAR_ANALYST can filter any municipality
+      if (municipality && municipality !== 'ALL') where.dockMunicipality = municipality;
+    }
 
     const batches = await prisma.catchBatch.findMany({
       where,
@@ -40,6 +60,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(['COOPERATIVE_OFFICER']);
+  if (auth.errorResponse) return auth.errorResponse;
+  const { user } = auth;
+
   try {
     const body = await request.json();
     const {
@@ -47,42 +71,48 @@ export async function POST(request: Request) {
       weightKg,
       grade = 'GRADE_A',
       boatId,
-      dockMunicipality = 'E.B. Magalona',
       notes,
       harvestDate,
     } = body;
 
-    if (!species || !weightKg || !boatId || !dockMunicipality) {
+    if (!species || !weightKg || !boatId) {
       return NextResponse.json(
-        { success: false, error: 'Missing required catch fields (species, weightKg, boatId, dockMunicipality)' },
+        { success: false, error: 'Missing required catch fields (species, weightKg, boatId)' },
+        { status: 400 }
+      );
+    }
+
+    // Enforce municipality & cooperative strictly from authenticated officer profile
+    const coop = user.cooperativeId
+      ? await prisma.cooperative.findUnique({ where: { id: user.cooperativeId } })
+      : null;
+
+    if (!coop) {
+      return NextResponse.json(
+        { success: false, error: 'Authenticated officer is not assigned to a cooperative.' },
+        { status: 403 }
+      );
+    }
+
+    const msme =
+      (await prisma.processingMSME.findFirst({
+        where: { municipality: coop.municipality },
+      })) || (await prisma.processingMSME.findFirst());
+
+    if (!msme) {
+      return NextResponse.json(
+        { success: false, error: 'No partnered MSME found for municipality.' },
         { status: 400 }
       );
     }
 
     const weight = parseFloat(weightKg);
     const isCrab = species === 'BLUE_SWIMMING_CRAB';
-
-    // Find Cooperative and MSME for this municipality
-    const coop = await prisma.cooperative.findFirst({
-      where: { municipality: dockMunicipality },
-    });
-    const msme = await prisma.processingMSME.findFirst({
-      where: { municipality: dockMunicipality },
-    }) || await prisma.processingMSME.findFirst();
-
-    if (!coop || !msme) {
-      return NextResponse.json(
-        { success: false, error: 'Cooperative or MSME not found for municipality' },
-        { status: 400 }
-      );
-    }
-
     const dateStr = harvestDate || new Date().toISOString().split('T')[0];
     const codePrefix = coop.code.replace('COOP-', '');
     const randomSeq = Math.floor(100 + Math.random() * 900);
     const batchCode = `AQ-${dateStr.replace(/-/g, '').slice(2)}-${codePrefix}-${randomSeq}`;
 
-    // Ice slurry formulas (1.5x for crab, 1.0x for oyster)
     const iceSlurryKg = parseFloat((weight * (isCrab ? 1.5 : 1.0)).toFixed(1));
     const coldBoxes = Math.ceil(weight / 25);
 
@@ -95,7 +125,7 @@ export async function POST(request: Request) {
         boatId,
         cooperativeId: coop.id,
         msmeId: msme.id,
-        dockMunicipality,
+        dockMunicipality: coop.municipality,
         status: 'LANDED',
         iceSlurryKg,
         coldBoxes,
@@ -104,15 +134,15 @@ export async function POST(request: Request) {
         harvestDate: dateStr,
         loggedAt: new Date(),
         syncedFromOffline: false,
+        loggedByUserId: user.id,
       },
     });
 
-    // Create Initial Traceability Log (LANDED)
     await prisma.traceabilityLog.create({
       data: {
         catchBatchId: newBatch.id,
         stage: 'LANDED',
-        actor: `${coop.name} Landing Officer`,
+        actor: `${user.fullName} (${coop.name})`,
         location: coop.landingDock,
         temperatureC: 4.2,
         iceCondition: 'Sub-4°C Seawater Ice Slurry (1:1.5 ratio)',
@@ -121,7 +151,6 @@ export async function POST(request: Request) {
       },
     });
 
-    // Log Automated SMS Alert to Assigned MSME in SmsNotificationLog
     const localName = isCrab ? 'Kasag' : 'Talaba';
     await prisma.smsNotificationLog.create({
       data: {

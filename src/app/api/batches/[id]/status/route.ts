@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { requireAuth } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,6 +8,10 @@ export async function PATCH(
   request: Request,
   { params }: { params: { id: string } }
 ) {
+  const auth = await requireAuth(['MSME_OPERATOR']);
+  if (auth.errorResponse) return auth.errorResponse;
+  const { user } = auth;
+
   try {
     const { id } = params;
     const body = await request.json();
@@ -31,6 +36,17 @@ export async function PATCH(
       );
     }
 
+    // Strict plant ownership isolation
+    if (existing.msmeId !== user.msmeId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Access denied. This batch belongs to ${existing.msme.name}, not your assigned MSME facility.`,
+        },
+        { status: 403 }
+      );
+    }
+
     const tempNum = temperatureC !== undefined ? parseFloat(temperatureC) : (existing.temperatureC ?? 2.4);
     const targetStatus = status || existing.status;
 
@@ -45,7 +61,6 @@ export async function PATCH(
       ? `${baseRemarks} [THERMAL BREACH ALERT: ${tempNum.toFixed(1)}°C exceeds 4.0°C cold-chain threshold]`
       : baseRemarks;
 
-    // Update batch status and temperature
     await prisma.catchBatch.update({
       where: { id },
       data: {
@@ -55,12 +70,11 @@ export async function PATCH(
       },
     });
 
-    // Append new TraceabilityLog entry
     const newLog = await prisma.traceabilityLog.create({
       data: {
         catchBatchId: id,
         stage: targetStatus,
-        actor: actor || `${existing.msme.name} Officer`,
+        actor: actor || `${user.fullName} (${existing.msme.name})`,
         location:
           location ||
           (targetStatus === 'RECEIVED' ? existing.msme.name : existing.cooperative.landingDock),
@@ -73,7 +87,6 @@ export async function PATCH(
       },
     });
 
-    // Dispatch automated thermal breach SMS alert if > 4.0°C during chilled custody
     if (isThermalBreach) {
       await prisma.smsNotificationLog.create({
         data: {
@@ -88,7 +101,6 @@ export async function PATCH(
       });
     }
 
-    // If batch reaches RECEIVED, log confirmation SMS to Cooperative Officer
     if (targetStatus === 'RECEIVED') {
       await prisma.smsNotificationLog.create({
         data: {

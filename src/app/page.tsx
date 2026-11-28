@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Navbar, ActiveRole } from '@/components/Navbar';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Navbar } from '@/components/Navbar';
+import { LoginView } from '@/components/LoginView';
 import { GaleAlertBanner } from '@/components/GaleAlertBanner';
 import { CooperativeModule } from '@/components/CooperativeModule';
 import { MsmeModule } from '@/components/MsmeModule';
 import { InstitutionalModule } from '@/components/InstitutionalModule';
-import { CatchBatchItem } from '@/lib/types';
+import { CatchBatchItem, SessionUser } from '@/lib/types';
 import { Language } from '@/lib/i18n';
 import {
   getPendingCount,
@@ -16,7 +17,9 @@ import {
 } from '@/lib/offlineDb';
 
 export default function HomePage() {
-  const [currentRole, setCurrentRole] = useState<ActiveRole>('coop');
+  const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
+  const [authChecked, setAuthChecked] = useState<boolean>(false);
+
   const [lang, setLang] = useState<Language>('en');
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
@@ -25,7 +28,7 @@ export default function HomePage() {
   const [isGaleWarning, setIsGaleWarning] = useState<boolean>(false);
   const [simulationPreset, setSimulationPreset] = useState<string>('NORMAL_AMIHAN');
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
-  const [pageLoading, setPageLoading] = useState<boolean>(true);
+  const [pageLoading, setPageLoading] = useState<boolean>(false);
 
   // Check browser online status
   useEffect(() => {
@@ -41,7 +44,21 @@ export default function HomePage() {
     }
   }, []);
 
-  const loadData = async () => {
+  // Verify active HTTP-only cookie session on initial load
+  useEffect(() => {
+    fetch('/api/auth/me')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json?.success && json.user) {
+          setCurrentUser(json.user);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => setAuthChecked(true));
+  }, []);
+
+  const loadData = useCallback(async (user: SessionUser | null) => {
+    if (!user) return;
     try {
       setPageLoading(true);
       const res = await fetch('/api/batches');
@@ -51,7 +68,7 @@ export default function HomePage() {
         serverBatches = json.data || [];
       }
 
-      const pending = await getPendingCatches();
+      const pending = user.role === 'COOPERATIVE_OFFICER' ? await getPendingCatches(user.id) : [];
       setPendingSyncCount(pending.length);
 
       const offlineMarked = pending.map((p) => ({ ...p, isOffline: true }));
@@ -68,18 +85,21 @@ export default function HomePage() {
     } finally {
       setPageLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadData();
   }, []);
 
+  useEffect(() => {
+    if (currentUser) {
+      loadData(currentUser);
+    }
+  }, [currentUser, loadData]);
+
   const refreshPendingCount = async () => {
-    const count = await getPendingCount();
+    if (!currentUser) return;
+    const count = await getPendingCount(currentUser.id);
     setPendingSyncCount(count);
   };
 
-  // Add Batch (Online)
+  // Add Batch (Online — COOPERATIVE_OFFICER only)
   const handleAddBatchOnline = async (
     data: Partial<CatchBatchItem>
   ): Promise<CatchBatchItem | null> => {
@@ -91,6 +111,9 @@ export default function HomePage() {
       });
 
       if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          throw new Error('Unauthorized role action');
+        }
         throw new Error('Failed to record catch to server');
       }
 
@@ -104,17 +127,20 @@ export default function HomePage() {
     }
   };
 
-  // Add Batch (Offline IndexedDB)
+  // Add Batch (Offline IndexedDB scoped by ownerUserId)
   const handleAddBatchOffline = async (
     data: Partial<CatchBatchItem>
   ): Promise<CatchBatchItem | null> => {
+    if (!currentUser || currentUser.role !== 'COOPERATIVE_OFFICER') return null;
+
     const prefixMap: Record<string, string> = {
       'E.B. Magalona': 'MAG',
       'Silay City': 'SLY',
       'Victorias City': 'VIC',
       'Cadiz City': 'CDZ',
     };
-    const codePrefix = prefixMap[data.dockMunicipality || ''] || 'NEG';
+    const muni = currentUser.municipality || 'E.B. Magalona';
+    const codePrefix = prefixMap[muni] || 'NEG';
     const dateStr = data.harvestDate || new Date().toISOString().split('T')[0];
     const randomSeq = Math.floor(100 + Math.random() * 900);
     const batchCode = `AQ-${dateStr.replace(/-/g, '').slice(2)}-${codePrefix}-${randomSeq}`;
@@ -131,14 +157,16 @@ export default function HomePage() {
       weightKg: weight,
       grade: data.grade || 'GRADE_A',
       boatId: data.boatId || 'F/B Municipal Co-op',
-      cooperativeId: 'coop-offline-temp',
+      cooperativeId: currentUser.cooperativeId || 'coop-offline-temp',
+      cooperative: currentUser.cooperative || undefined,
       msmeId: 'msme-offline-temp',
-      dockMunicipality: (data.dockMunicipality as any) || 'E.B. Magalona',
+      dockMunicipality: muni,
       status: 'LANDED',
       iceSlurryKg,
       coldBoxes,
       loggedAt: new Date().toISOString(),
       syncedFromOffline: true,
+      ownerUserId: currentUser.id,
       temperatureC: 2.4,
       notes: data.notes || '',
       harvestDate: dateStr,
@@ -150,8 +178,8 @@ export default function HomePage() {
           id: `log-offline-${Date.now()}`,
           catchBatchId: `offline-${Date.now()}-${randomSeq}`,
           stage: 'LANDED',
-          actor: `${data.dockMunicipality} Landing Officer`,
-          location: `${data.dockMunicipality} Dock`,
+          actor: `${currentUser.fullName} (${muni})`,
+          location: currentUser.cooperative?.landingDock || `${muni} Dock`,
           temperatureC: 2.4,
           iceCondition: 'Sub-4°C Seawater Slurry',
           remarks: 'Stored in offline queue (IndexedDB).',
@@ -166,42 +194,85 @@ export default function HomePage() {
     return offlineItem;
   };
 
-  // Sync Pending Catches (and auto-flush when Online mode is restored)
-  const handleSyncPending = async () => {
+  // Sync Pending Catches for active user
+  const handleSyncPending = useCallback(async () => {
+    if (!currentUser || currentUser.role !== 'COOPERATIVE_OFFICER') return;
     setIsSyncing(true);
     try {
-      const result = await syncPendingCatches();
+      const result = await syncPendingCatches(currentUser.id);
       if (result.success && result.syncedCount > 0) {
         setSyncNotice(
           lang === 'en'
             ? `Auto-synced ${result.syncedCount} offline catch batch(es) into SQLite database.`
             : `Awtomatiko nga na-sync ang ${result.syncedCount} ka offline nga dakop sa SQLite database.`
         );
-        await loadData();
+        await loadData(currentUser);
       }
     } catch (err) {
       console.error('Failed to sync offline catches:', err);
     } finally {
       setIsSyncing(false);
     }
-  };
+  }, [currentUser, lang, loadData]);
 
   useEffect(() => {
-    if (!isOfflineMode && pendingSyncCount > 0 && !isSyncing && !pageLoading) {
+    if (
+      currentUser?.role === 'COOPERATIVE_OFFICER' &&
+      !isOfflineMode &&
+      pendingSyncCount > 0 &&
+      !isSyncing &&
+      !pageLoading
+    ) {
       handleSyncPending();
     }
-  }, [isOfflineMode, pendingSyncCount]);
+  }, [currentUser, isOfflineMode, pendingSyncCount, isSyncing, pageLoading, handleSyncPending]);
 
   const handleSimulationUpdated = (preset: string, isGale: boolean) => {
     setSimulationPreset(preset);
     setIsGaleWarning(isGale);
   };
 
+  const handleSwitchAccount = async (username: string, password: string) => {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    if (res.ok) {
+      const json = await res.json();
+      setSyncNotice(null);
+      setIsOfflineMode(false);
+      setCurrentUser(json.user);
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    setCurrentUser(null);
+    setBatches([]);
+    setPendingSyncCount(0);
+    setSyncNotice(null);
+  };
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 text-slate-300">
+        <div className="w-8 h-8 border-2 border-sky-400 border-t-transparent rounded-full animate-spin mb-3"></div>
+        <p className="text-xs font-semibold">Checking AquaTrace RBAC Session...</p>
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return <LoginView onLoginSuccess={(user) => setCurrentUser(user)} />;
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800">
       <Navbar
-        currentRole={currentRole}
-        onSelectRole={setCurrentRole}
+        currentUser={currentUser}
+        onSwitchAccount={handleSwitchAccount}
+        onLogout={handleLogout}
         lang={lang}
         onToggleLang={() => setLang((prev) => (prev === 'en' ? 'hil' : 'en'))}
         isOfflineMode={isOfflineMode}
@@ -234,35 +305,43 @@ export default function HomePage() {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {pageLoading ? (
           <div className="flex flex-col items-center justify-center py-20 text-slate-400">
-            <div className="w-8 h-8 border-3 border-ocean-600 border-t-transparent rounded-full animate-spin mb-3"></div>
-            <p className="text-xs font-semibold">Initializing AquaTrace DOST Architecture...</p>
+            <div className="w-8 h-8 border-2 border-ocean-600 border-t-transparent rounded-full animate-spin mb-3"></div>
+            <p className="text-xs font-semibold">Loading Authorized {currentUser.role} Workspace...</p>
           </div>
         ) : (
           <>
-            {currentRole === 'coop' && (
+            {currentUser.role === 'COOPERATIVE_OFFICER' && (
               <CooperativeModule
+                currentUser={currentUser}
                 batches={batches}
                 onAddBatchOnline={handleAddBatchOnline}
                 onAddBatchOffline={handleAddBatchOffline}
                 isOfflineMode={isOfflineMode}
+                isGaleWarning={isGaleWarning}
                 lang={lang}
                 pendingSyncCount={pendingSyncCount}
               />
             )}
 
-            {currentRole === 'msme' && (
+            {currentUser.role === 'MSME_OPERATOR' && (
               <MsmeModule
+                currentUser={currentUser}
                 batches={batches}
                 lang={lang}
-                onRefreshBatches={loadData}
+                onRefreshBatches={() => loadData(currentUser)}
+                isGaleWarning={isGaleWarning}
+                simulationPreset={simulationPreset}
+              />
+            )}
+
+            {currentUser.role === 'BFAR_ANALYST' && (
+              <InstitutionalModule
+                batches={batches}
+                lang={lang}
                 isGaleWarning={isGaleWarning}
                 simulationPreset={simulationPreset}
                 onSimulationUpdated={handleSimulationUpdated}
               />
-            )}
-
-            {currentRole === 'institutional' && (
-              <InstitutionalModule batches={batches} lang={lang} />
             )}
           </>
         )}
@@ -275,7 +354,7 @@ export default function HomePage() {
               <p className="font-extrabold text-white text-sm flex items-center justify-center md:justify-start gap-2">
                 <span>AquaTrace</span>
                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-950 text-sky-400 border border-sky-800">
-                  DOST Form No. 2B Implementation
+                  DOST Form No. 2B • RBAC Enabled
                 </span>
               </p>
               <p className="text-slate-400 text-xs">
@@ -294,7 +373,7 @@ export default function HomePage() {
                 BSIS-4A • Carlos Hilado Memorial State University (Talisay Campus)
               </span>
               <span className="text-slate-500 text-[11px]">
-                Aligned Programs: DOST-PCAARRD (Aquaculture) & DOST-PCIEERD (AI/ICT for MSMEs)
+                Aligned Programs: DOST-PCAARRD (Aquaculture) &amp; DOST-PCIEERD (AI/ICT for MSMEs)
               </span>
             </div>
           </div>

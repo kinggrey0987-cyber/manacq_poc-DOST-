@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { requireAuth } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
+  const auth = await requireAuth();
+  if (auth.errorResponse) return auth.errorResponse;
   try {
     const setting = await prisma.systemSetting.findUnique({
       where: { key: 'gale_warning_override' },
@@ -18,6 +21,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(['BFAR_ANALYST']);
+  if (auth.errorResponse) return auth.errorResponse;
+
   try {
     const body = await request.json();
     const active = Boolean(body.active);

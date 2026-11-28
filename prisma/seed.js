@@ -1,5 +1,12 @@
 const { PrismaClient } = require('@prisma/client');
+const crypto = require('crypto');
 const prisma = new PrismaClient();
+
+function hashPassword(plain) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(plain, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
 
 const COOPERATIVES = [
   {
@@ -83,6 +90,7 @@ async function main() {
   await prisma.smsNotificationLog.deleteMany({});
   await prisma.catchBatch.deleteMany({});
   await prisma.environmentalCondition.deleteMany({});
+  await prisma.user.deleteMany({});
   await prisma.cooperative.deleteMany({});
   await prisma.processingMSME.deleteMany({});
   await prisma.systemSetting.deleteMany({});
@@ -436,6 +444,93 @@ async function main() {
     ],
   });
   console.log('✅ Created Initial SMS Notification Logs (English & Hiligaynon)');
+
+  // 9. Create Seeded RBAC User Accounts (Password: AquaTrace2026!)
+  const defaultPasswordHash = hashPassword('AquaTrace2026!');
+  const usersToCreate = [
+    {
+      username: 'coop.magalona',
+      fullName: 'Ramil Alingasa',
+      role: 'COOPERATIVE_OFFICER',
+      municipality: 'E.B. Magalona',
+      cooperativeId: createdCoops['COOP-MAG'].id,
+      msmeId: null,
+    },
+    {
+      username: 'coop.silay',
+      fullName: 'Vicente Golez',
+      role: 'COOPERATIVE_OFFICER',
+      municipality: 'Silay City',
+      cooperativeId: createdCoops['COOP-SLY'].id,
+      msmeId: null,
+    },
+    {
+      username: 'coop.victorias',
+      fullName: 'Joselito Malihan',
+      role: 'COOPERATIVE_OFFICER',
+      municipality: 'Victorias City',
+      cooperativeId: createdCoops['COOP-VIC'].id,
+      msmeId: null,
+    },
+    {
+      username: 'coop.cadiz',
+      fullName: 'Rommel Cabiles',
+      role: 'COOPERATIVE_OFFICER',
+      municipality: 'Cadiz City',
+      cooperativeId: createdCoops['COOP-CDZ'].id,
+      msmeId: null,
+    },
+    {
+      username: 'msme.negroscrab',
+      fullName: 'Engr. Roberto Gaston',
+      role: 'MSME_OPERATOR',
+      municipality: 'E.B. Magalona',
+      cooperativeId: null,
+      msmeId: createdMsmes['MSME-NBC'].id,
+    },
+    {
+      username: 'msme.silay',
+      fullName: 'Carla Locsin',
+      role: 'MSME_OPERATOR',
+      municipality: 'Silay City',
+      cooperativeId: null,
+      msmeId: createdMsmes['MSME-SCS'].id,
+    },
+    {
+      username: 'msme.victorias',
+      fullName: 'Marco Benedicto',
+      role: 'MSME_OPERATOR',
+      municipality: 'Victorias City',
+      cooperativeId: null,
+      msmeId: createdMsmes['MSME-VMC'].id,
+    },
+    {
+      username: 'msme.cadiz',
+      fullName: 'Elena Villanueva',
+      role: 'MSME_OPERATOR',
+      municipality: 'Cadiz City',
+      cooperativeId: null,
+      msmeId: createdMsmes['MSME-CFP'].id,
+    },
+    {
+      username: 'bfar.region6',
+      fullName: 'Dir. Remia Aparri',
+      role: 'BFAR_ANALYST',
+      municipality: null,
+      cooperativeId: null,
+      msmeId: null,
+    },
+  ];
+
+  for (const u of usersToCreate) {
+    await prisma.user.create({
+      data: {
+        ...u,
+        passwordHash: defaultPasswordHash,
+      },
+    });
+  }
+  console.log('✅ Created 9 RBAC User Accounts (4 Cooperatives, 4 MSMEs, 1 BFAR Region VI)');
   console.log('\n🎉 Database Seeding Completed Successfully with Zero Errors!');
 }
 

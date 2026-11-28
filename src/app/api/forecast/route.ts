@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { Species, Municipality } from '@/lib/types';
 import { COMMODITY_CONFIG, computeHarvestForecast } from '@/lib/forecastingEngine';
+import { requireAuth } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,10 +14,36 @@ const MUNICIPALITIES: Municipality[] = [
 ];
 
 export async function GET(request: Request) {
+  const auth = await requireAuth(['COOPERATIVE_OFFICER', 'MSME_OPERATOR', 'BFAR_ANALYST']);
+  if (auth.errorResponse) return auth.errorResponse;
+  const { user } = auth;
+
   try {
     const { searchParams } = new URL(request.url);
     const selectedSpecies = (searchParams.get('species') as Species | 'ALL') || 'BLUE_SWIMMING_CRAB';
-    const selectedMunicipality = searchParams.get('municipality') || 'ALL';
+    const requestedMunicipality = searchParams.get('municipality');
+
+    // Enforce Option A & facility isolation:
+    // - COOPERATIVE_OFFICER: locked strictly to own municipality (403 on other municipalities)
+    // - MSME_OPERATOR: scoped to assigned plant's municipality by default (403 on other municipalities)
+    // - BFAR_ANALYST: corridor-wide access
+    let selectedMunicipality = requestedMunicipality || 'ALL';
+    if (user.role === 'COOPERATIVE_OFFICER' || user.role === 'MSME_OPERATOR') {
+      if (
+        requestedMunicipality &&
+        requestedMunicipality !== 'ALL' &&
+        requestedMunicipality !== user.municipality
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Access denied. Your account is scoped exclusively to ${user.municipality}.`,
+          },
+          { status: 403 }
+        );
+      }
+      selectedMunicipality = user.municipality || 'E.B. Magalona';
+    }
 
     // 1. Check settings
     const settings = await prisma.systemSetting.findMany();

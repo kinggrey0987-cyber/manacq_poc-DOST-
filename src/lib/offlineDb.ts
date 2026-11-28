@@ -36,10 +36,12 @@ export async function saveOfflineCatch(catchItem: CatchBatchItem): Promise<void>
   });
 }
 
-export async function getPendingCatches(): Promise<CatchBatchItem[]> {
+export async function getPendingCatches(ownerUserId?: string): Promise<CatchBatchItem[]> {
   const db = await getDb();
   if (!db) return [];
-  return await db.getAll('pending_catches');
+  const all = await db.getAll('pending_catches');
+  if (!ownerUserId) return all;
+  return all.filter((item) => item.ownerUserId === ownerUserId);
 }
 
 export async function deletePendingCatch(id: string): Promise<void> {
@@ -48,25 +50,31 @@ export async function deletePendingCatch(id: string): Promise<void> {
   await db.delete('pending_catches', id);
 }
 
-export async function clearPendingCatches(): Promise<void> {
+export async function clearPendingCatches(ownerUserId?: string): Promise<void> {
   const db = await getDb();
   if (!db) return;
-  await db.clear('pending_catches');
+  if (!ownerUserId) {
+    await db.clear('pending_catches');
+    return;
+  }
+  const mine = await getPendingCatches(ownerUserId);
+  for (const item of mine) {
+    await db.delete('pending_catches', item.id);
+  }
 }
 
-export async function getPendingCount(): Promise<number> {
-  const db = await getDb();
-  if (!db) return 0;
-  return await db.count('pending_catches');
+export async function getPendingCount(ownerUserId?: string): Promise<number> {
+  const pending = await getPendingCatches(ownerUserId);
+  return pending.length;
 }
 
-export async function syncPendingCatches(): Promise<{
+export async function syncPendingCatches(ownerUserId?: string): Promise<{
   success: boolean;
   syncedCount: number;
   failedCount: number;
   errors?: string[];
 }> {
-  const pending = await getPendingCatches();
+  const pending = await getPendingCatches(ownerUserId);
   if (pending.length === 0) {
     return { success: true, syncedCount: 0, failedCount: 0 };
   }
@@ -84,8 +92,7 @@ export async function syncPendingCatches(): Promise<{
 
     const result = await res.json();
     if (result.success) {
-      // Clear offline records
-      await clearPendingCatches();
+      await clearPendingCatches(ownerUserId);
       return {
         success: true,
         syncedCount: pending.length,

@@ -7,6 +7,7 @@ import {
   ForecastResult,
   SmsLogItem,
   BatchStatus,
+  SessionUser,
 } from '@/lib/types';
 import { Language, translations } from '@/lib/i18n';
 import { QrScanner } from './QrScanner';
@@ -45,31 +46,31 @@ import {
 } from 'lucide-react';
 
 interface MsmeModuleProps {
+  currentUser: SessionUser;
   batches: CatchBatchItem[];
   lang: Language;
   onRefreshBatches: () => void;
   isGaleWarning: boolean;
   simulationPreset: string;
-  onSimulationUpdated: (preset: string, isGale: boolean) => void;
 }
 
 export const MsmeModule: React.FC<MsmeModuleProps> = ({
+  currentUser,
   batches,
   lang,
   onRefreshBatches,
   isGaleWarning,
   simulationPreset,
-  onSimulationUpdated,
 }) => {
   const t = translations[lang];
 
-  // Filters & View Mode
+  // Filters & View Mode (Municipality scoped to authenticated plant corridor)
+  const assignedMuni = currentUser.municipality || 'E.B. Magalona';
   const [filterSpecies, setFilterSpecies] = useState<'ALL' | Species>('ALL');
-  const [filterMuni, setFilterMuni] = useState<string>('ALL');
   const [chartViewMode, setChartViewMode] = useState<'forward' | 'backtest'>('forward');
 
-  // Simulation preset synced with parent
-  const [currentPreset, setCurrentPreset] = useState<string>(simulationPreset);
+  // Simulation preset synced read-only from BFAR broadcasts
+  const currentPreset = simulationPreset;
 
   // Forecast state
   const [forecastLoading, setForecastLoading] = useState<boolean>(true);
@@ -112,15 +113,12 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
       setForecastLoading(true);
       const params = new URLSearchParams();
       if (filterSpecies !== 'ALL') params.set('species', filterSpecies);
-      if (filterMuni !== 'ALL') params.set('municipality', filterMuni);
+      params.set('municipality', assignedMuni);
 
       const res = await fetch(`/api/forecast?${params.toString()}`);
       if (res.ok) {
         const json = await res.json();
         setForecastData(json.data);
-        if (json.data.simulationPreset) {
-          setCurrentPreset(json.data.simulationPreset);
-        }
       }
     } catch (err) {
       console.error('Failed to fetch forecast:', err);
@@ -143,15 +141,11 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
 
   useEffect(() => {
     fetchForecast();
-  }, [filterSpecies, filterMuni, isGaleWarning, currentPreset]);
+  }, [filterSpecies, assignedMuni, isGaleWarning, currentPreset]);
 
   useEffect(() => {
     fetchSmsLogs();
-  }, [isGaleWarning, currentPreset]);
-
-  useEffect(() => {
-    setCurrentPreset(simulationPreset);
-  }, [simulationPreset]);
+  }, [isGaleWarning, currentPreset, currentUser.id]);
 
   // Auto-select next logical cold-chain stage when switching active batch
   useEffect(() => {
@@ -160,27 +154,6 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
     else if (activeBatch.status === 'PRE_CHILLED') setAdvanceStatus('IN_TRANSIT');
     else setAdvanceStatus('RECEIVED');
   }, [activeBatch?.id, activeBatch?.status]);
-
-  // Handle Preset Switching (single clean POST without duplicate alerts)
-  const handleSwitchPreset = async (preset: string) => {
-    try {
-      const res = await fetch('/api/settings/simulation', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ preset }),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        setCurrentPreset(preset);
-        onSimulationUpdated(preset, Boolean(json.isGaleWarning));
-        fetchForecast();
-        fetchSmsLogs();
-        onRefreshBatches();
-      }
-    } catch (err) {
-      console.error('Failed to switch preset:', err);
-    }
-  };
 
   // Handle Advancing Status
   const handleAdvanceStatus = async (e: React.FormEvent) => {
@@ -260,79 +233,48 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
-      {/* Simulation Control Panel (Prompt 2 Requirement) */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-          <div>
+      {/* Read-Only Official BFAR / PAGASA Advisory Status Receiver */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
             <h2 className="text-base font-extrabold text-slate-800 flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-ocean-600" />
-              <span>{t.simPanelTitle}</span>
+              <Building2 className="w-5 h-5 text-crab-600" />
+              <span>{currentUser.msme?.name || t.msmeDashboardTitle}</span>
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Switch today's environmental conditions to dynamically test the DOST Form No. 2B yield model and automated MSME alerts.
-            </p>
+            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-orange-50 text-crab-800 border border-orange-200">
+              Scoped to {assignedMuni}
+            </span>
           </div>
-
-          <span className="text-[11px] font-mono font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-            Current: {currentPreset}
-          </span>
+          <p className="text-xs text-slate-500 mt-1">
+            Official coastal advisories are broadcast by <strong>BFAR Region VI / MAO</strong>. Your plant&apos;s harvest forecast, ice-slurry staging, and van dispatches automatically adjust to live advisories.
+          </p>
         </div>
 
-        {/* 3 Interactive Preset Switches */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4 text-xs">
-          <button
-            type="button"
-            onClick={() => handleSwitchPreset('NORMAL_AMIHAN')}
-            className={`p-3 rounded-xl border text-left transition-all ${
-              currentPreset === 'NORMAL_AMIHAN' && !isGaleWarning
-                ? 'border-emerald-500 bg-emerald-50/80 text-emerald-950 ring-2 ring-emerald-500/20 font-bold shadow-sm'
-                : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-            }`}
-          >
-            <div className="flex items-center gap-2 mb-1 text-emerald-700">
-              <Sun className="w-4 h-4" />
-              <span className="font-extrabold">{t.simPresetNormal}</span>
-            </div>
-            <p className="text-[11px] text-slate-500 font-normal">
-              Moderate Amihan breeze, Ti = 1.00, Lp = 0.95, Ws = 1.05. Standard baseline harvest forecast.
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleSwitchPreset('SPRING_TIDE_FULL_MOON')}
-            className={`p-3 rounded-xl border text-left transition-all ${
-              currentPreset === 'SPRING_TIDE_FULL_MOON' && !isGaleWarning
-                ? 'border-sky-500 bg-sky-50/80 text-sky-950 ring-2 ring-sky-500/20 font-bold shadow-sm'
-                : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-            }`}
-          >
-            <div className="flex items-center gap-2 mb-1 text-sky-700">
-              <Moon className="w-4 h-4" />
-              <span className="font-extrabold">{t.simPresetSpring}</span>
-            </div>
-            <p className="text-[11px] text-slate-500 font-normal">
-              High tidal range Ti = 1.22, Full Moon Lp = 1.18. Multiplies harvest yield & triggers MSME lead-time dispatch alert.
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleSwitchPreset('PAGASA_GALE_WARNING')}
-            className={`p-3 rounded-xl border text-left transition-all ${
-              isGaleWarning || currentPreset === 'PAGASA_GALE_WARNING'
-                ? 'border-red-500 bg-red-50 text-red-950 ring-2 ring-red-500/20 font-bold shadow-sm'
-                : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-            }`}
-          >
-            <div className="flex items-center gap-2 mb-1 text-red-700">
-              <ShieldAlert className="w-4 h-4" />
-              <span className="font-extrabold">{t.simPresetGale}</span>
-            </div>
-            <p className="text-[11px] text-slate-500 font-normal">
-              Sets Ws = 0.00. Immediately halts forecast yield to 0.0 kg and dispatches emergency safety SMS broadcast.
-            </p>
-          </button>
+        <div
+          className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 shrink-0 ${
+            isGaleWarning
+              ? 'bg-red-50 border-red-300 text-red-800'
+              : currentPreset === 'SPRING_TIDE_FULL_MOON'
+              ? 'bg-sky-50 border-sky-300 text-sky-900'
+              : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+          }`}
+        >
+          {isGaleWarning ? (
+            <>
+              <ShieldAlert className="w-4 h-4 text-red-600" />
+              <span>BFAR Advisory: PAGASA Gale Warning (Standby)</span>
+            </>
+          ) : currentPreset === 'SPRING_TIDE_FULL_MOON' ? (
+            <>
+              <Moon className="w-4 h-4 text-sky-600" />
+              <span>BFAR Advisory: Spring Tide + Full Moon Peak</span>
+            </>
+          ) : (
+            <>
+              <Sun className="w-4 h-4 text-emerald-600" />
+              <span>BFAR Advisory: Normal Amihan (Fair Waters)</span>
+            </>
+          )}
         </div>
       </div>
 
@@ -479,17 +421,9 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
               <option value="OYSTER">Oyster (Talaba)</option>
             </select>
 
-            <select
-              value={filterMuni}
-              onChange={(e) => setFilterMuni(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 font-semibold text-slate-700 bg-white focus:outline-none focus:ring-1 focus:ring-ocean-500"
-            >
-              <option value="ALL">Entire Northern Corridor</option>
-              <option value="E.B. Magalona">E.B. Magalona (Tomongtong)</option>
-              <option value="Silay City">Silay City (Mambulac)</option>
-              <option value="Victorias City">Victorias City (Daan Banwa)</option>
-              <option value="Cadiz City">Cadiz City (Banquerohan)</option>
-            </select>
+            <span className="px-3 py-1.5 rounded-lg border border-orange-200 bg-orange-50 font-semibold text-crab-800">
+              Port Scope: {assignedMuni}
+            </span>
           </div>
         </div>
 

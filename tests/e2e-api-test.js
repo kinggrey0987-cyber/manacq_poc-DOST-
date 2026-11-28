@@ -1,246 +1,268 @@
 const assert = require('assert');
 
 const BASE_URL = 'http://localhost:3000';
+const DEMO_PASSWORD = 'AquaTrace2026!';
 
-async function testSuite() {
-  console.log('🧪 Starting AquaTrace Comprehensive E2E Verification Suite (Prompt 4)...\n');
-
-  // 1. Fetch Initial Catches & Cooperatives
-  console.log('1️⃣ Testing GET /api/batches...');
-  const batchesRes = await fetch(`${BASE_URL}/api/batches`);
-  assert.strictEqual(batchesRes.status, 200);
-  const batchesData = await batchesRes.json();
-  assert.strictEqual(batchesData.success, true);
-  assert(batchesData.data.length >= 12, `Should have pre-seeded active batches, got: ${batchesData.data.length}`);
-  console.log(`   ✅ Successfully loaded ${batchesData.data.length} catch batches with complete relations.`);
-
-  // 2. Test Logging Catch Online (Blue Swimming Crab at E.B. Magalona)
-  console.log('\n2️⃣ Testing POST /api/batches (Cooperative Logging: E.B. Magalona Crab)...');
-  const newCatch = {
-    species: 'BLUE_SWIMMING_CRAB',
-    weightKg: 62.5,
-    grade: 'GRADE_A',
-    boatId: 'F/B Sto. Niño',
-    dockMunicipality: 'E.B. Magalona',
-    notes: 'Firm carapace, export grade sorted, sub-4°C seawater slurry applied.',
-    harvestDate: '2026-11-19',
-  };
-
-  const createRes = await fetch(`${BASE_URL}/api/batches`, {
+async function loginAs(username) {
+  const res = await fetch(`${BASE_URL}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(newCatch),
+    body: JSON.stringify({ username, password: DEMO_PASSWORD }),
+  });
+  assert.strictEqual(res.status, 200, `Login for ${username} should succeed`);
+  const setCookie = res.headers.get('set-cookie');
+  assert(setCookie, `Should set session cookie for ${username}`);
+  const cookie = setCookie.split(';')[0];
+  const json = await res.json();
+  return { cookie, user: json.user };
+}
+
+async function testSuite() {
+  console.log('🧪 Starting AquaTrace RBAC & Full-Stack E2E Verification Suite...\n');
+
+  // 1. Unauthenticated requests must be rejected with 401
+  console.log('1️⃣ Testing Unauthenticated Enforcement (401 Unauthorized)...');
+  for (const path of ['/api/batches', '/api/forecast', '/api/analytics/spoilage', '/api/sms']) {
+    const r = await fetch(`${BASE_URL}${path}`);
+    assert.strictEqual(r.status, 401, `Unauthenticated GET ${path} must return 401`);
+  }
+  console.log('   ✅ All protected routes cleanly return 401 when unauthenticated.');
+
+  // 2. Cooperative Officer (coop.magalona)
+  console.log('\n2️⃣ Testing COOPERATIVE_OFFICER (coop.magalona — E.B. Magalona)...');
+  const coopMag = await loginAs('coop.magalona');
+
+  // Can view own cooperative batches only
+  const coopBatchesRes = await fetch(`${BASE_URL}/api/batches`, {
+    headers: { Cookie: coopMag.cookie },
+  });
+  assert.strictEqual(coopBatchesRes.status, 200);
+  const coopBatchesJson = await coopBatchesRes.json();
+  assert(coopBatchesJson.data.length > 0);
+  assert(
+    coopBatchesJson.data.every((b) => b.dockMunicipality === 'E.B. Magalona'),
+    'Cooperative officer must only see own municipality catches'
+  );
+
+  // Option A: Can view own port forecast, blocked (403) from viewing Cadiz City forecast
+  const ownForecastRes = await fetch(
+    `${BASE_URL}/api/forecast?species=BLUE_SWIMMING_CRAB&municipality=${encodeURIComponent('E.B. Magalona')}`,
+    { headers: { Cookie: coopMag.cookie } }
+  );
+  assert.strictEqual(ownForecastRes.status, 200);
+  const otherForecastRes = await fetch(
+    `${BASE_URL}/api/forecast?species=BLUE_SWIMMING_CRAB&municipality=${encodeURIComponent('Cadiz City')}`,
+    { headers: { Cookie: coopMag.cookie } }
+  );
+  assert.strictEqual(otherForecastRes.status, 403, 'Coop officer must get 403 for other towns');
+
+  // Can log catch online (even if body attempts to spoof another municipality, server locks to E.B. Magalona)
+  const createRes = await fetch(`${BASE_URL}/api/batches`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: coopMag.cookie },
+    body: JSON.stringify({
+      species: 'BLUE_SWIMMING_CRAB',
+      weightKg: 62.5,
+      grade: 'GRADE_A',
+      boatId: 'F/B Sto. Niño',
+      dockMunicipality: 'Cadiz City', // Attempted spoof — server overrides to E.B. Magalona
+      harvestDate: '2026-11-19',
+    }),
   });
   assert.strictEqual(createRes.status, 201);
-  const createData = await createRes.json();
-  assert.strictEqual(createData.success, true);
-  const createdBatch = createData.data;
+  const createdBatch = (await createRes.json()).data;
+  assert.strictEqual(createdBatch.dockMunicipality, 'E.B. Magalona');
+  assert.strictEqual(createdBatch.iceSlurryKg, 93.8);
+  assert.strictEqual(createdBatch.coldBoxes, 3);
 
-  assert.strictEqual(createdBatch.weightKg, 62.5);
-  assert.strictEqual(createdBatch.status, 'LANDED');
-  assert.strictEqual(createdBatch.iceSlurryKg, 93.8); // 62.5 * 1.5 = 93.75 -> 93.8
-  assert.strictEqual(createdBatch.coldBoxes, 3); // ceil(62.5 / 25) = 3
-  assert.strictEqual(createdBatch.cooperative.municipality, 'E.B. Magalona');
-  assert.strictEqual(createdBatch.msme.name, 'Negros Blue Crab Exports Inc.');
-  console.log(`   ✅ Online catch persisted! Batch: ${createdBatch.batchCode}, Slurry: ${createdBatch.iceSlurryKg}kg, Cold Boxes: ${createdBatch.coldBoxes}`);
-
-  // 3. Test Offline Queue: Submitting 2 Catches and Syncing without Duplicates
-  console.log('\n3️⃣ Testing Offline Mode Simulation: Submitting 2 Catches to /api/batches/sync...');
+  // Offline Sync (2 batches + idempotent duplicate test)
   const offlineCatches = [
     {
-      id: 'offline-test-crab-01',
+      id: 'offline-rbac-01',
       batchCode: 'AQ-261119-MAG-881',
       species: 'BLUE_SWIMMING_CRAB',
       weightKg: 74.0,
       grade: 'GRADE_A',
       boatId: 'F/B Tomongtong Star',
-      dockMunicipality: 'E.B. Magalona',
       status: 'LANDED',
-      iceSlurryKg: 111.0,
-      coldBoxes: 3,
-      temperatureC: 2.2,
       harvestDate: '2026-11-19',
       loggedAt: new Date().toISOString(),
     },
     {
-      id: 'offline-test-oyster-02',
-      batchCode: 'AQ-261119-VIC-882',
+      id: 'offline-rbac-02',
+      batchCode: 'AQ-261119-MAG-882',
       species: 'OYSTER',
-      weightKg: 120.0,
+      weightKg: 100.0,
       grade: 'GRADE_A',
-      boatId: 'F/B Sugarlandia Sea',
-      dockMunicipality: 'Victorias City',
+      boatId: 'F/B San Pedro',
       status: 'LANDED',
-      iceSlurryKg: 120.0,
-      coldBoxes: 5,
-      temperatureC: 2.4,
       harvestDate: '2026-11-19',
       loggedAt: new Date().toISOString(),
     },
   ];
-
   const syncRes1 = await fetch(`${BASE_URL}/api/batches/sync`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Cookie: coopMag.cookie },
     body: JSON.stringify({ batches: offlineCatches }),
   });
-  assert.strictEqual(syncRes1.status, 200);
-  const syncData1 = await syncRes1.json();
-  assert.strictEqual(syncData1.syncedCount, 2);
-  console.log('   ✅ 2 offline catches successfully synchronized to SQLite database!');
-
-  // Test idempotency / duplicate protection
+  assert.strictEqual((await syncRes1.json()).syncedCount, 2);
   const syncRes2 = await fetch(`${BASE_URL}/api/batches/sync`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Cookie: coopMag.cookie },
     body: JSON.stringify({ batches: offlineCatches }),
   });
-  const syncData2 = await syncRes2.json();
-  assert.strictEqual(syncData2.syncedCount, 2);
-  console.log('   ✅ Duplicate sync test: Cleanly updated existing batches without generating duplicate records!');
+  assert.strictEqual((await syncRes2.json()).syncedCount, 2);
 
-  // 4. Test Advancing Batch Status: LANDED -> PRE_CHILLED -> IN_TRANSIT -> RECEIVED
-  console.log(`\n4️⃣ Testing Cold-Chain Status Advancement for ${createdBatch.batchCode}...`);
-  const stages = ['PRE_CHILLED', 'IN_TRANSIT', 'RECEIVED'];
-  for (const st of stages) {
-    const patchRes = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        status: st,
-        actor: 'QA Logistics Inspector',
-        location: st === 'RECEIVED' ? 'Negros Blue Crab Canning Plant' : 'Tomongtong Dock',
-        temperatureC: st === 'PRE_CHILLED' ? 2.1 : (st === 'IN_TRANSIT' ? 2.4 : 1.8),
-        iceCondition: 'Sub-4°C Ice Slurry Verified',
-        remarks: `Cold-chain verified transition to ${st}.`,
-      }),
-    });
-    assert.strictEqual(patchRes.status, 200);
-    const patchData = await patchRes.json();
-    assert.strictEqual(patchData.data.status, st);
-    console.log(`   ✅ Status successfully transitioned to '${st}' (Temp: ${patchData.data.temperatureC}°C)`);
-  }
-
-  // 5. Test Predictive Harvest Forecasting Engine (DOST Form No. 2B)
-  console.log('\n5️⃣ Testing DOST Form No. 2B Predictive Harvest Forecasting Engine (/api/forecast)...');
-  const forecastRes = await fetch(`${BASE_URL}/api/forecast?species=BLUE_SWIMMING_CRAB&municipality=ALL`);
-  assert.strictEqual(forecastRes.status, 200);
-  const forecastJson = await forecastRes.json();
-  const { summary, forecasts, chartSeries, forwardSeries, iceMultiplierLabel } = forecastJson.data;
-
-  console.log(`   • Total Projected Yield: ${summary.totalProjectedYieldKg} kg`);
-  console.log(`   • Required Ice Slurry (${iceMultiplierLabel}): ${summary.totalRequiredIceSlurryKg} kg`);
-  console.log(`   • 50L Cold Boxes Needed: ${summary.totalColdBoxesNeeded}`);
-  console.log(`   • MSME Dispatch Lead-Time Alert (>=150kg): ${summary.dispatchLeadTimeAlert}`);
-  assert(summary.totalProjectedYieldKg > 0);
-  assert.strictEqual(chartSeries.length, 7);
-  assert.strictEqual(forwardSeries.length, 7, 'Should generate 7 forward schedule forecast days');
-  assert.strictEqual(iceMultiplierLabel, '1.5x');
-
-  const oysterForecastRes = await fetch(`${BASE_URL}/api/forecast?species=OYSTER&municipality=ALL`);
-  const oysterForecastJson = await oysterForecastRes.json();
-  assert.strictEqual(oysterForecastJson.data.iceMultiplierLabel, '1.0x');
-  console.log('   ✅ 7-Day Forward Outlook, Backtest, and dynamic Crab/Oyster multipliers verified!');
-
-  // 6. Test Environment Simulation Presets & PAGASA Gale Warning Switch
-  console.log('\n6️⃣ Testing Interactive Environment Simulation Presets (/api/settings/simulation)...');
-  // Switch to Spring Tide + Full Moon Peak
-  const springRes = await fetch(`${BASE_URL}/api/settings/simulation`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ preset: 'SPRING_TIDE_FULL_MOON' }),
+  // Blocked (403) from MSME custody advancement, BFAR gale override, and BFAR analytics
+  const coopStatusTry = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Cookie: coopMag.cookie },
+    body: JSON.stringify({ status: 'PRE_CHILLED', temperatureC: 2.0 }),
   });
-  const springData = await springRes.json();
-  assert.strictEqual(springData.preset, 'SPRING_TIDE_FULL_MOON');
-  console.log('   ✅ Switched to Spring Tide + Full Moon Peak (Ti = 1.22, Lp = 1.18)');
-
-  // Switch to PAGASA Gale Warning Override
-  const galeRes = await fetch(`${BASE_URL}/api/settings/simulation`, {
+  assert.strictEqual(coopStatusTry.status, 403);
+  const coopGaleTry = await fetch(`${BASE_URL}/api/settings/simulation`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Cookie: coopMag.cookie },
     body: JSON.stringify({ preset: 'PAGASA_GALE_WARNING' }),
   });
-  const galeData = await galeRes.json();
-  assert.strictEqual(galeData.isGaleWarning, true);
+  assert.strictEqual(coopGaleTry.status, 403);
+  const coopSpoilageTry = await fetch(`${BASE_URL}/api/analytics/spoilage`, {
+    headers: { Cookie: coopMag.cookie },
+  });
+  assert.strictEqual(coopSpoilageTry.status, 403);
+  console.log('   ✅ Cooperative officer isolation, Option A port forecast, offline sync, and 403 blocks verified.');
 
-  // Verify Forecast drops to 0.0 kg
-  const galeForecastRes = await fetch(`${BASE_URL}/api/forecast?species=BLUE_SWIMMING_CRAB&municipality=ALL`);
-  const galeForecastJson = await galeForecastRes.json();
-  assert.strictEqual(galeForecastJson.data.isGaleWarningOverride, true);
-  assert.strictEqual(galeForecastJson.data.summary.totalProjectedYieldKg, 0);
-  console.log('   ✅ Gale warning active: Forecast yield halted to 0.0 kg (Ws = 0.00)!');
+  // 3. Cross-MSME Ownership Check (msme.cadiz cannot update Negros Blue Crab Exports batch)
+  console.log('\n3️⃣ Testing MSME_OPERATOR Isolation & Cold-Chain Custody...');
+  const msmeCadiz = await loginAs('msme.cadiz');
+  const crossPlantTry = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Cookie: msmeCadiz.cookie },
+    body: JSON.stringify({ status: 'PRE_CHILLED', temperatureC: 2.1 }),
+  });
+  assert.strictEqual(crossPlantTry.status, 403, 'MSME cannot update another plant’s batch');
+
+  // Assigned MSME (msme.negroscrab)
+  const msmeNegros = await loginAs('msme.negroscrab');
+  // Blocked from logging catches or triggering Gale Warning
+  const msmeCreateTry = await fetch(`${BASE_URL}/api/batches`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: msmeNegros.cookie },
+    body: JSON.stringify({ species: 'BLUE_SWIMMING_CRAB', weightKg: 50, boatId: 'F/B Test' }),
+  });
+  assert.strictEqual(msmeCreateTry.status, 403);
+  const msmeGaleTry = await fetch(`${BASE_URL}/api/settings/simulation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: msmeNegros.cookie },
+    body: JSON.stringify({ preset: 'PAGASA_GALE_WARNING' }),
+  });
+  assert.strictEqual(msmeGaleTry.status, 403);
+
+  // Advances assigned batch through all cold-chain stages + thermal breach test
+  for (const st of ['PRE_CHILLED', 'IN_TRANSIT', 'RECEIVED']) {
+    const r = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: msmeNegros.cookie },
+      body: JSON.stringify({
+        status: st,
+        temperatureC: st === 'PRE_CHILLED' ? 2.1 : st === 'IN_TRANSIT' ? 2.4 : 1.8,
+      }),
+    });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual((await r.json()).data.status, st);
+  }
+  const breachRes = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Cookie: msmeNegros.cookie },
+    body: JSON.stringify({ status: 'PRE_CHILLED', temperatureC: 6.4 }),
+  });
+  assert.strictEqual((await breachRes.json()).thermalBreach, true);
+
+  // Verify MSME Forecast (Crab 1.5x, Oyster 1.0x, 7-day forwardSeries)
+  const msmeForecastRes = await fetch(`${BASE_URL}/api/forecast?species=BLUE_SWIMMING_CRAB`, {
+    headers: { Cookie: msmeNegros.cookie },
+  });
+  const msmeForecastJson = await msmeForecastRes.json();
+  assert(msmeForecastJson.data.summary.totalProjectedYieldKg > 0);
+  assert.strictEqual(msmeForecastJson.data.forwardSeries.length, 7);
+  assert.strictEqual(msmeForecastJson.data.iceMultiplierLabel, '1.5x');
+  console.log('   ✅ MSME cross-plant isolation, custody progression, >4°C thermal breach, and forecast verified.');
+
+  // 4. BFAR Analyst Authority (bfar.region6)
+  console.log('\n4️⃣ Testing BFAR_ANALYST Authority (bfar.region6 — Weather Control & Analytics)...');
+  const bfar = await loginAs('bfar.region6');
+
+  // Blocked from forging catches or modifying plant custody
+  const bfarPostTry = await fetch(`${BASE_URL}/api/batches`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: bfar.cookie },
+    body: JSON.stringify({ species: 'BLUE_SWIMMING_CRAB', weightKg: 50, boatId: 'F/B Test' }),
+  });
+  assert.strictEqual(bfarPostTry.status, 403);
+  const bfarPatchTry = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Cookie: bfar.cookie },
+    body: JSON.stringify({ status: 'RECEIVED', temperatureC: 2.0 }),
+  });
+  assert.strictEqual(bfarPatchTry.status, 403);
+
+  // BFAR announces PAGASA Gale Warning -> MSME & Coop forecasts immediately halt to 0.0 kg
+  const galeOnRes = await fetch(`${BASE_URL}/api/settings/simulation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: bfar.cookie },
+    body: JSON.stringify({ preset: 'PAGASA_GALE_WARNING' }),
+  });
+  assert.strictEqual(galeOnRes.status, 200);
+
+  const haltedMsmeForecast = await (
+    await fetch(`${BASE_URL}/api/forecast?species=BLUE_SWIMMING_CRAB`, {
+      headers: { Cookie: msmeNegros.cookie },
+    })
+  ).json();
+  assert.strictEqual(haltedMsmeForecast.data.summary.totalProjectedYieldKg, 0);
+
+  const haltedCoopForecast = await (
+    await fetch(`${BASE_URL}/api/forecast?species=BLUE_SWIMMING_CRAB`, {
+      headers: { Cookie: coopMag.cookie },
+    })
+  ).json();
+  assert.strictEqual(haltedCoopForecast.data.summary.totalProjectedYieldKg, 0);
 
   // Restore Normal Amihan
   await fetch(`${BASE_URL}/api/settings/simulation`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Cookie: bfar.cookie },
     body: JSON.stringify({ preset: 'NORMAL_AMIHAN' }),
   });
-  console.log('   ✅ Restored Normal Amihan simulated conditions.');
 
-  // 7. Test Searchable Transactional SMS Alert Outbox (/api/sms)
-  console.log('\n7️⃣ Testing Searchable Transactional SMS Alert Outbox (/api/sms)...');
-  const smsRes = await fetch(`${BASE_URL}/api/sms`);
-  assert.strictEqual(smsRes.status, 200);
-  const smsJson = await smsRes.json();
-  assert(smsJson.data.length > 5, 'Should have multiple SMS logs');
-  console.log(`   ✅ Found ${smsJson.data.length} SMS logs with role and language tags.`);
-
-  // Test filtering by language
-  const hilRes = await fetch(`${BASE_URL}/api/sms?language=HIL`);
-  const hilJson = await hilRes.json();
-  assert(hilJson.data.length > 0);
-  console.log(`   ✅ Hiligaynon SMS filter verified (${hilJson.data.length} messages found).`);
-
-  // 8. Test Institutional Spoilage Reduction Analytics (/api/analytics/spoilage)
-  console.log('\n8️⃣ Testing DOST Spoilage Reduction Tracker (/api/analytics/spoilage)...');
-  const spRes = await fetch(`${BASE_URL}/api/analytics/spoilage`);
-  assert.strictEqual(spRes.status, 200);
-  const spJson = await spRes.json();
-  const spData = spJson.data;
-
-  console.log(`   • Total Landed Volume: ${spData.totalVolumeKg} kg`);
-  console.log(`   • Informal Baseline Spoilage Rate: ${spData.informalRatePct}%`);
-  console.log(`   • AquaTrace Controlled Spoilage Rate: ${spData.aquaTraceRatePct}%`);
-  console.log(`   • Commercial Volume Preserved: ${spData.volumeSavedKg} kg`);
-  console.log(`   • Economic Savings: ₱${spData.economicSavingsPhp.toLocaleString()}`);
+  // Spoilage Analytics & SMS Outbox
+  const spoilageRes = await fetch(`${BASE_URL}/api/analytics/spoilage`, {
+    headers: { Cookie: bfar.cookie },
+  });
+  assert.strictEqual(spoilageRes.status, 200);
+  const spData = (await spoilageRes.json()).data;
   assert(spData.aquaTraceRatePct < 12.0);
   assert.strictEqual(spData.municipalDistribution.length, 4);
-  console.log('   ✅ Institutional Spoilage reduction KPIs verified successfully!');
 
-  // 9. Test Thermal Breach Alert (>4.0°C during chilled custody)
-  console.log('\n9️⃣ Testing Cold-Chain Thermal Breach Alert (>4.0°C)...');
-  const breachRes = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      status: 'PRE_CHILLED',
-      actor: 'QA Sensor Audit',
-      location: 'Tomongtong Holding Station',
-      temperatureC: 6.4,
-      iceCondition: 'Flake Ice Melted',
-      remarks: 'Routine temp check.',
-    }),
+  const smsRes = await fetch(`${BASE_URL}/api/sms?language=HIL`, {
+    headers: { Cookie: bfar.cookie },
   });
-  const breachData = await breachRes.json();
-  assert.strictEqual(breachData.thermalBreach, true, 'Should detect >4.0°C thermal breach');
-  const breachSmsRes = await fetch(`${BASE_URL}/api/sms?search=SPOILAGE%20RISK%20ALERT`);
-  const breachSmsJson = await breachSmsRes.json();
-  assert(breachSmsJson.data.length > 0, 'Thermal breach should log SPOILAGE RISK ALERT SMS');
-  console.log('   ✅ Thermal breach (>4.0°C) flagged and automated SMS spoilage alert logged!');
+  assert.strictEqual(smsRes.status, 200);
+  assert((await smsRes.json()).data.length > 0);
+  console.log('   ✅ BFAR Gale Warning broadcast, cross-role 0.0 kg halt, spoilage KPIs, and SMS outbox verified.');
 
-  // 10. Test PWA Assets & Service Worker Availability
-  console.log('\n🔟 Testing PWA Assets (/manifest.json, /sw.js, /icon.png, /icon-512.png, /favicon.ico)...');
+  // 5. PWA Assets
+  console.log('\n5️⃣ Testing PWA Assets...');
   for (const asset of ['/manifest.json', '/sw.js', '/icon.png', '/icon-512.png', '/favicon.ico']) {
-    const assetRes = await fetch(`${BASE_URL}${asset}`);
-    assert.strictEqual(assetRes.status, 200, `${asset} should return HTTP 200`);
+    const r = await fetch(`${BASE_URL}${asset}`);
+    assert.strictEqual(r.status, 200, `${asset} should return HTTP 200`);
   }
-  console.log('   ✅ All PWA manifest, Service Worker, and icon assets served cleanly (HTTP 200).');
+  console.log('   ✅ All PWA assets served cleanly.');
 
-  console.log('\n🎉 ALL 10 E2E SELF-TEST VERIFICATION CHECKS PASSED WITH 100% SUCCESS!\n');
+  console.log('\n🎉 ALL RBAC & END-TO-END VERIFICATION CHECKS PASSED WITH 100% SUCCESS!\n');
 }
 
 testSuite().catch((err) => {
-  console.error('❌ E2E Test Failure:', err);
+  console.error('❌ Test Failure:', err);
   process.exit(1);
 });

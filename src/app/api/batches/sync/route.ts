@@ -1,10 +1,15 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { CatchBatchItem } from '@/lib/types';
+import { requireAuth } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(['COOPERATIVE_OFFICER']);
+  if (auth.errorResponse) return auth.errorResponse;
+  const { user } = auth;
+
   try {
     const body = await request.json();
     const batches: CatchBatchItem[] = body.batches || [];
@@ -17,20 +22,35 @@ export async function POST(request: Request) {
       });
     }
 
+    const coop = user.cooperativeId
+      ? await prisma.cooperative.findUnique({ where: { id: user.cooperativeId } })
+      : null;
+
+    if (!coop) {
+      return NextResponse.json(
+        { success: false, error: 'Authenticated officer is not assigned to a cooperative.' },
+        { status: 403 }
+      );
+    }
+
+    const msme =
+      (await prisma.processingMSME.findFirst({
+        where: { municipality: coop.municipality },
+      })) || (await prisma.processingMSME.findFirst());
+
+    if (!msme) {
+      return NextResponse.json(
+        { success: false, error: 'No partnered MSME found for cooperative.' },
+        { status: 400 }
+      );
+    }
+
     let syncedCount = 0;
     const errors: string[] = [];
-
-    // Preload coops and msmes
-    const coops = await prisma.cooperative.findMany();
-    const msmes = await prisma.processingMSME.findMany();
 
     for (const item of batches) {
       try {
         const isCrab = item.species === 'BLUE_SWIMMING_CRAB';
-        const muni = item.dockMunicipality || 'E.B. Magalona';
-        const coop = coops.find((c) => c.municipality === muni) || coops[0];
-        const msme = msmes.find((m) => m.municipality === muni) || msmes[0];
-
         const weight = item.weightKg || 40.0;
         const iceSlurryKg = parseFloat((weight * (isCrab ? 1.5 : 1.0)).toFixed(1));
         const coldBoxes = Math.ceil(weight / 25);
@@ -45,6 +65,7 @@ export async function POST(request: Request) {
             coldBoxes,
             temperatureC: item.temperatureC ?? 2.4,
             syncedFromOffline: true,
+            loggedByUserId: user.id,
             updatedAt: new Date(),
           },
           create: {
@@ -55,19 +76,21 @@ export async function POST(request: Request) {
             boatId: item.boatId || 'F/B Municipal Co-op',
             cooperativeId: coop.id,
             msmeId: msme.id,
-            dockMunicipality: muni,
-            status: item.status || 'LANDED',
+            dockMunicipality: coop.municipality,
+            status: 'LANDED',
             iceSlurryKg,
             coldBoxes,
             temperatureC: item.temperatureC ?? 2.4,
-            notes: item.notes ? `${item.notes} [Synced from Offline IDB Queue]` : '[Synced from Offline IDB Queue]',
+            notes: item.notes
+              ? `${item.notes} [Synced from Offline IDB Queue]`
+              : '[Synced from Offline IDB Queue]',
             harvestDate: item.harvestDate || new Date().toISOString().split('T')[0],
             loggedAt: item.loggedAt ? new Date(item.loggedAt) : new Date(),
             syncedFromOffline: true,
+            loggedByUserId: user.id,
           },
         });
 
-        // Add trace log if not present
         const existingLogs = await prisma.traceabilityLog.findMany({
           where: { catchBatchId: created.id },
         });
@@ -77,7 +100,7 @@ export async function POST(request: Request) {
             data: {
               catchBatchId: created.id,
               stage: 'LANDED',
-              actor: `${coop.name} Dock Officer`,
+              actor: `${user.fullName} (${coop.name})`,
               location: coop.landingDock,
               temperatureC: item.temperatureC ?? 2.4,
               iceCondition: 'Sub-4°C Seawater Slurry',
@@ -87,7 +110,6 @@ export async function POST(request: Request) {
           });
         }
 
-        // Add SMS log
         await prisma.smsNotificationLog.create({
           data: {
             recipientName: `${msme.name} (Offline Catch Intake)`,

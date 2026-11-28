@@ -1,3 +1,17 @@
+export type UserRole = 'COOPERATIVE_OFFICER' | 'MSME_OPERATOR' | 'BFAR_ANALYST';
+
+export interface SessionUser {
+  id: string;
+  username: string;
+  fullName: string;
+  role: UserRole;
+  municipality: Municipality | null;
+  cooperativeId: string | null;
+  cooperative?: CooperativeItem | null;
+  msmeId: string | null;
+  msme?: ProcessingMsmeItem | null;
+}
+
 export type Species = 'BLUE_SWIMMING_CRAB' | 'OYSTER';
 
 export type QualityGrade = 'GRADE_A' | 'GRADE_B';
@@ -46,6 +60,8 @@ export interface CatchBatchItem {
   coldBoxes: number;
   loggedAt: string;
   syncedFromOffline: boolean;
+  loggedByUserId?: string | null;
+  ownerUserId?: string;
   temperatureC?: number | null;
   notes?: string | null;
   harvestDate: string;
