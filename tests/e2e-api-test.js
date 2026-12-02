@@ -56,7 +56,8 @@ async function testSuite() {
   );
   assert.strictEqual(otherForecastRes.status, 403, 'Coop officer must get 403 for other towns');
 
-  // Can log catch online (even if body attempts to spoof another municipality, server locks to E.B. Magalona)
+  // Can log catch online on TODAY's real date (server locks municipality to E.B. Magalona)
+  const realToday = new Date().toISOString().split('T')[0];
   const createRes = await fetch(`${BASE_URL}/api/batches`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: coopMag.cookie },
@@ -66,7 +67,7 @@ async function testSuite() {
       grade: 'GRADE_A',
       boatId: 'F/B Sto. Niño',
       dockMunicipality: 'Cadiz City', // Attempted spoof — server overrides to E.B. Magalona
-      harvestDate: '2026-11-19',
+      harvestDate: realToday,
     }),
   });
   assert.strictEqual(createRes.status, 201);
@@ -79,24 +80,24 @@ async function testSuite() {
   const offlineCatches = [
     {
       id: 'offline-rbac-01',
-      batchCode: 'AQ-261119-MAG-881',
+      batchCode: 'AQ-TODAY-MAG-881',
       species: 'BLUE_SWIMMING_CRAB',
       weightKg: 74.0,
       grade: 'GRADE_A',
       boatId: 'F/B Tomongtong Star',
       status: 'LANDED',
-      harvestDate: '2026-11-19',
+      harvestDate: realToday,
       loggedAt: new Date().toISOString(),
     },
     {
       id: 'offline-rbac-02',
-      batchCode: 'AQ-261119-MAG-882',
+      batchCode: 'AQ-TODAY-MAG-882',
       species: 'OYSTER',
       weightKg: 100.0,
       grade: 'GRADE_A',
       boatId: 'F/B San Pedro',
       status: 'LANDED',
-      harvestDate: '2026-11-19',
+      harvestDate: realToday,
       loggedAt: new Date().toISOString(),
     },
   ];

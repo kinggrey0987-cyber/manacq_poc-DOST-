@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { Species, Municipality } from '@/lib/types';
 import { COMMODITY_CONFIG, computeHarvestForecast } from '@/lib/forecastingEngine';
-import { fetchLiveMarineForecast, LiveDailyMarineDay } from '@/lib/marineTelemetry';
+import { computeLunarPhase, fetchLiveMarineForecast, LiveDailyMarineDay } from '@/lib/marineTelemetry';
 import { requireAuth } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -81,14 +81,29 @@ export async function GET(request: Request) {
 
     const sortedDates = Array.from(datesSet).sort();
     const last7Dates = sortedDates.slice(-7);
-    const latestDate = sortedDates[sortedDates.length - 1] || '2026-11-19';
+    const todayStr = new Date().toISOString().split('T')[0];
+    const latestDate = sortedDates[sortedDates.length - 1] || todayStr;
 
-    // Collect forward 7 days from seeded EnvironmentalCondition schedules
+    // Collect forward 7 days from seeded EnvironmentalCondition schedules,
+    // and dynamically synthesize any missing future days so forwardSeries never goes empty.
     const envDatesSet = new Set<string>(envConditions.map((e) => e.date));
     const forwardDates = Array.from(envDatesSet)
       .filter((d) => d > latestDate)
       .sort()
       .slice(0, 7);
+
+    if (forwardDates.length < 7) {
+      const anchor = new Date(`${latestDate}T00:00:00Z`);
+      for (let step = 1; step <= 14 && forwardDates.length < 7; step++) {
+        const nextD = new Date(anchor);
+        nextD.setUTCDate(nextD.getUTCDate() + step);
+        const nextStr = nextD.toISOString().split('T')[0];
+        if (!forwardDates.includes(nextStr)) {
+          forwardDates.push(nextStr);
+        }
+      }
+      forwardDates.sort();
+    }
 
     const municipalForecasts: any[] = [];
     let totalProjectedYieldKg = 0;
@@ -134,11 +149,17 @@ export async function GET(request: Request) {
         };
       }
 
+      const astroLunar = computeLunarPhase(dateStr);
       const env = envConditions.find((e) => e.municipality === muni && e.date === dateStr) || {
-        tideIndex: 1.0,
-        tideType: 'Moderate Tide',
-        lunarCoeff: 0.95,
-        lunarPhase: 'Quarter Moon',
+        tideIndex: astroLunar.lunarCoeff >= 1.15 ? 1.22 : astroLunar.lunarCoeff <= 0.95 ? 0.85 : 1.0,
+        tideType:
+          astroLunar.lunarCoeff >= 1.15
+            ? 'Spring Tide'
+            : astroLunar.lunarCoeff <= 0.95
+            ? 'Neap Tide'
+            : 'Moderate Tide',
+        lunarCoeff: astroLunar.lunarCoeff,
+        lunarPhase: astroLunar.lunarPhase,
         weatherCoeff: 1.05,
         weatherStatus: 'Calm/Fair',
       };

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Language } from '@/lib/i18n';
 import { SessionUser } from '@/lib/types';
 import { DEMO_ACCOUNTS, DEMO_DEFAULT_PASSWORD } from '@/lib/demoAccounts';
@@ -46,6 +46,18 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [switchMenuOpen, setSwitchMenuOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const switchMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!switchMenuOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (switchMenuRef.current && !switchMenuRef.current.contains(e.target as Node)) {
+        setSwitchMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [switchMenuOpen]);
 
   const roleBadge =
     currentUser.role === 'COOPERATIVE_OFFICER'
@@ -197,7 +209,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
 
             {/* 1-Click Demo Account Switcher */}
-            <div className="relative">
+            <div className="relative" ref={switchMenuRef}>
               <button
                 type="button"
                 disabled={isOfflineMode}

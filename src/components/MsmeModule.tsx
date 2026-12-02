@@ -262,6 +262,8 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
           className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 shrink-0 ${
             isGaleWarning
               ? 'bg-red-50 border-red-300 text-red-800'
+              : currentPreset === 'LIVE_MARINE_API'
+              ? 'bg-teal-50 border-teal-300 text-teal-900'
               : currentPreset === 'SPRING_TIDE_FULL_MOON'
               ? 'bg-sky-50 border-sky-300 text-sky-900'
               : 'bg-emerald-50 border-emerald-300 text-emerald-800'

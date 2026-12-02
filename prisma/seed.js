@@ -143,7 +143,9 @@ async function main() {
     ],
   });
 
-  const baseDate = new Date('2026-11-19T00:00:00Z');
+  const todayStr = formatDate(new Date());
+  const todaySuffix = todayStr.replace(/-/g, '').slice(2);
+  const baseDate = new Date(`${todayStr}T00:00:00Z`);
 
   // 5. Generate 30 Historical Days + 7 Forward Schedule Days of Environmental Conditions (-30 to +7)
   const municipalities = ['E.B. Magalona', 'Silay City', 'Victorias City', 'Cadiz City'];
@@ -315,9 +317,8 @@ async function main() {
   }
   console.log('✅ Created 30 Days of Historical Catches and Complete Traceability Chains');
 
-  // 7. Insert Exactly 12 Active QR-Coded Batches for Today (2026-11-19)
+  // 7. Insert Exactly 12 Active QR-Coded Batches for Today
   // 3 LANDED, 3 PRE_CHILLED, 3 IN_TRANSIT, 3 RECEIVED
-  const todayStr = '2026-11-19';
   const activeConfigs = [
     // 3 LANDED
     { status: 'LANDED', coopCode: 'COOP-MAG', msmeCode: 'MSME-NBC', species: 'BLUE_SWIMMING_CRAB', weightKg: 52.5, grade: 'GRADE_A', boatId: 'F/B Sto. Niño', tempC: 4.8 },
@@ -350,9 +351,9 @@ async function main() {
     const coldBoxes = Math.ceil(cfg.weightKg / 25);
 
     const muniCode = cfg.coopCode.replace('COOP-', '');
-    const batchCode = `AQ-261119-${muniCode}-${String(500 + activeIndex)}`;
+    const batchCode = `AQ-${todaySuffix}-${muniCode}-${String(500 + activeIndex)}`;
     const hourStr = String(4 + Math.floor(activeIndex / 2)).padStart(2, '0');
-    const loggedAt = new Date(`2026-11-19T${hourStr}:15:00Z`);
+    const loggedAt = new Date(`${todayStr}T${hourStr}:15:00Z`);
 
     const createdActive = await prisma.catchBatch.create({
       data: {
@@ -411,26 +412,26 @@ async function main() {
         role: 'MSME Processor',
         language: 'EN',
         messageBody: 'AQUATRACE ALERT: High volume projected. E.B. Magalona Crab landing forecast exceeds 185 kg for 06:00. Prepare 280 kg ice slurry and 8x 50L cold boxes.',
-        batchCode: 'AQ-261119-MAG-501',
-        sentAt: new Date('2026-11-19T05:00:00Z'),
+        batchCode: `AQ-${todaySuffix}-MAG-501`,
+        sentAt: new Date(`${todayStr}T05:00:00Z`),
       },
       {
         recipientName: 'Ramil Alingasa (E.B. Magalona Fisherfolk Assoc.)',
         recipientPhone: '+63 917 555 1101',
         role: 'Fisherfolk Coop',
         language: 'HIL',
-        messageBody: 'PAHIBALO SA DAKOP: Ang imo batch AQ-261119-MAG-501 (52.5 kg Kasag) narekord na sa dungkaan sang Tomongtong. Ginpreparar ang ice slurry para sa Grade A export.',
-        batchCode: 'AQ-261119-MAG-501',
-        sentAt: new Date('2026-11-19T05:35:00Z'),
+        messageBody: `PAHIBALO SA DAKOP: Ang imo batch AQ-${todaySuffix}-MAG-501 (52.5 kg Kasag) narekord na sa dungkaan sang Tomongtong. Ginpreparar ang ice slurry para sa Grade A export.`,
+        batchCode: `AQ-${todaySuffix}-MAG-501`,
+        sentAt: new Date(`${todayStr}T05:35:00Z`),
       },
       {
         recipientName: 'Victorias Marine Cannery Logistics',
         recipientPhone: '+63 920 888 3456',
         role: 'MSME Processor',
         language: 'EN',
-        messageBody: 'COLD-CHAIN DISPATCH: Batch AQ-261119-VIC-506 (110 kg Oyster) pre-chilled at 2.4°C. Refrigerated van en route to Daan Banwa Port.',
-        batchCode: 'AQ-261119-VIC-506',
-        sentAt: new Date('2026-11-19T06:15:00Z'),
+        messageBody: `COLD-CHAIN DISPATCH: Batch AQ-${todaySuffix}-VIC-506 (110 kg Oyster) pre-chilled at 2.4°C. Refrigerated van en route to Daan Banwa Port.`,
+        batchCode: `AQ-${todaySuffix}-VIC-506`,
+        sentAt: new Date(`${todayStr}T06:15:00Z`),
       },
       {
         recipientName: 'BFAR Region VI Coastal Inspectorate',
@@ -439,7 +440,7 @@ async function main() {
         language: 'EN',
         messageBody: 'BFAR MONITORING: Cadiz Banquerohan Fish Port logged 240 kg cumulative morning landing. 100% cold-chain ice slurry compliance verified.',
         batchCode: null,
-        sentAt: new Date('2026-11-19T07:00:00Z'),
+        sentAt: new Date(`${todayStr}T07:00:00Z`),
       },
     ],
   });
