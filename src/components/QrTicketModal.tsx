@@ -4,6 +4,7 @@ import React from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { CatchBatchItem } from '@/lib/types';
 import { Language, translations } from '@/lib/i18n';
+import { getCommodity } from '@/lib/commodities';
 import {
   Printer,
   X,
@@ -51,7 +52,7 @@ export const QrTicketModal: React.FC<QrTicketModalProps> = ({
     window.print();
   };
 
-  const isCrab = batch.species === 'BLUE_SWIMMING_CRAB';
+  const commodity = getCommodity(batch.species);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200 print-only-modal-backdrop">
@@ -103,13 +104,13 @@ export const QrTicketModal: React.FC<QrTicketModalProps> = ({
                   {lang === 'en' ? 'Commodity' : 'Klase'}
                 </span>
                 <p className="text-base font-extrabold text-slate-800 flex items-center gap-1.5">
-                  <span>{isCrab ? '🦀 Blue Swimming Crab' : '🦪 Oyster'}</span>
+                  <span>{commodity.icon} {commodity.name}</span>
                   <span className="text-xs font-semibold text-ocean-700 bg-ocean-50 px-2 py-0.5 rounded-full border border-ocean-200">
-                    {isCrab ? 'Kasag' : 'Talaba'}
+                    {commodity.localName}
                   </span>
                 </p>
                 <p className="text-xs italic text-slate-500 font-serif">
-                  {isCrab ? 'Portunus pelagicus' : 'Crassostrea iredalei'}
+                  {commodity.scientificName}
                 </p>
               </div>
 

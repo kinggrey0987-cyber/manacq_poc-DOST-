@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { CatchBatchItem, Species, QualityGrade, Municipality, SessionUser } from '@/lib/types';
 import { Language, translations } from '@/lib/i18n';
+import { getCommodity } from '@/lib/commodities';
 import { QrTicketModal } from './QrTicketModal';
 import {
   Scale,
@@ -127,8 +128,8 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
   const selectedBoat = customBoat.trim() || currentMuniObj.boats[boatIndex] || currentMuniObj.boats[0];
 
   const numericWeight = parseFloat(weightKg) || 0;
-  const isCrab = species === 'BLUE_SWIMMING_CRAB';
-  const estimatedSlurryKg = (numericWeight * (isCrab ? 1.5 : 1.0)).toFixed(1);
+  const selectedCommodity = getCommodity(species);
+  const estimatedSlurryKg = (numericWeight * selectedCommodity.iceMultiplier).toFixed(1);
   const estimatedBoxes = Math.ceil(numericWeight / 25) || 0;
 
   const handleSubmitCatch = async (e: React.FormEvent) => {
@@ -253,7 +254,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                   type="button"
                   onClick={() => {
                     setSpecies('BLUE_SWIMMING_CRAB');
-                    setNotes('Inspected firm carapace, chilled immediately with seawater slurry.');
+                    setNotes(getCommodity('BLUE_SWIMMING_CRAB').defaultNotes);
                   }}
                   className={`flex items-center gap-3 p-3 rounded-xl border transition-all text-left ${
                     species === 'BLUE_SWIMMING_CRAB'
@@ -261,16 +262,16 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                       : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  <span className="text-2xl">🦀</span>
+                  <span className="text-2xl">{getCommodity('BLUE_SWIMMING_CRAB').icon}</span>
                   <div>
                     <span className="font-extrabold block text-xs">
-                      {lang === 'en' ? 'Blue Swimming Crab' : 'Kasag'}
+                      {lang === 'en' ? getCommodity('BLUE_SWIMMING_CRAB').name : getCommodity('BLUE_SWIMMING_CRAB').localName}
                     </span>
                     <span className="text-[11px] text-slate-500 italic block font-serif">
-                      Portunus pelagicus
+                      {getCommodity('BLUE_SWIMMING_CRAB').scientificName}
                     </span>
                     <span className="text-[10px] text-crab-700 font-semibold block mt-0.5">
-                      Ice Slurry: 1.5 kg / kg catch
+                      Ice to prepare: {getCommodity('BLUE_SWIMMING_CRAB').iceMultiplier.toFixed(1)} kg per kg catch
                     </span>
                   </div>
                 </button>
@@ -279,7 +280,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                   type="button"
                   onClick={() => {
                     setSpecies('OYSTER');
-                    setNotes('Cultured oyster clusters, clean shell integrity verified.');
+                    setNotes(getCommodity('OYSTER').defaultNotes);
                   }}
                   className={`flex items-center gap-3 p-3 rounded-xl border transition-all text-left ${
                     species === 'OYSTER'
@@ -287,16 +288,16 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                       : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  <span className="text-2xl">🦪</span>
+                  <span className="text-2xl">{getCommodity('OYSTER').icon}</span>
                   <div>
                     <span className="font-extrabold block text-xs">
-                      {lang === 'en' ? 'Oyster' : 'Talaba'}
+                      {lang === 'en' ? getCommodity('OYSTER').name : getCommodity('OYSTER').localName}
                     </span>
                     <span className="text-[11px] text-slate-500 italic block font-serif">
-                      Crassostrea iredalei
+                      {getCommodity('OYSTER').scientificName}
                     </span>
                     <span className="text-[10px] text-ocean-700 font-semibold block mt-0.5">
-                      Ice Slurry: 1.0 kg / kg catch
+                      Ice to prepare: {getCommodity('OYSTER').iceMultiplier.toFixed(1)} kg per kg catch
                     </span>
                   </div>
                 </button>

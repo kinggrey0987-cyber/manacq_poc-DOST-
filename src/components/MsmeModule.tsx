@@ -10,6 +10,7 @@ import {
   SessionUser,
 } from '@/lib/types';
 import { Language, translations } from '@/lib/i18n';
+import { COMMODITY_LIST, getCommodity } from '@/lib/commodities';
 import { QrScanner } from './QrScanner';
 import {
   ResponsiveContainer,
@@ -401,7 +402,13 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
               <TrendingUp className="w-5 h-5 text-ocean-600" />
               <span>{t.forecastTitle}</span>
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">{t.forecastSubtitle}</p>
+            <p className="text-xs text-slate-500 mt-0.5">Expected harvest and preparation needs for the coming days.</p>
+            <details className="mt-2 text-[11px] text-slate-500">
+              <summary className="cursor-pointer font-semibold text-ocean-700">How this outlook is calculated</summary>
+              <p className="mt-1 max-w-2xl leading-relaxed">
+                The outlook uses recent catch records together with tide, moon, and weather conditions. Technical DOST Form 2B values are kept here for transparency, while the main dashboard shows the actions users need to take.
+              </p>
+            </details>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -416,7 +423,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                7-Day Forward Outlook
+                Coming 7 days
               </button>
               <button
                 type="button"
@@ -427,7 +434,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Actual vs. Predicted
+                Compare with recent days
               </button>
             </div>
 
@@ -436,9 +443,12 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
               onChange={(e) => setFilterSpecies(e.target.value as any)}
               className="px-3 py-1.5 rounded-lg border border-slate-200 font-semibold text-slate-700 bg-white focus:outline-none focus:ring-1 focus:ring-ocean-500"
             >
-              <option value="ALL">All Commodities (Crabs & Oysters)</option>
-              <option value="BLUE_SWIMMING_CRAB">Blue Swimming Crab (Kasag)</option>
-              <option value="OYSTER">Oyster (Talaba)</option>
+              <option value="ALL">All products</option>
+              {COMMODITY_LIST.map((commodity) => (
+                <option key={commodity.code} value={commodity.code}>
+                  {commodity.icon} {commodity.name} ({commodity.localName})
+                </option>
+              ))}
             </select>
 
             <span className="px-3 py-1.5 rounded-lg border border-orange-200 bg-orange-50 font-semibold text-crab-800">
@@ -450,7 +460,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
         <div className="h-72 w-full">
           {forecastLoading ? (
             <div className="h-full flex items-center justify-center text-xs text-slate-400">
-              Calculating DOST predictive yield models...
+              Preparing your harvest outlook...
             </div>
           ) : (() => {
             const activeSeries =
@@ -460,7 +470,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
             if (activeSeries.length === 0) {
               return (
                 <div className="h-full flex items-center justify-center text-xs text-slate-400">
-                  No historical catch data found to generate forecast.
+                  No recent catch records are available for this product yet. Log a catch to start building its forecast.
                 </div>
               );
             }
@@ -480,10 +490,10 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                     formatter={(val: any, name: string) => [
                       `${val} kg`,
                       name === 'predictedKg'
-                        ? 'Predicted Yield (DOST Form 2B)'
+                        ? 'Expected harvest'
                         : name === 'iceSlurryKg'
-                        ? 'Required Ice Slurry'
-                        : 'Actual Landed Volume',
+                        ? 'Ice to prepare'
+                        : 'Catch recorded',
                     ]}
                     contentStyle={{
                       backgroundColor: '#ffffff',
@@ -496,10 +506,10 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                     wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }}
                     formatter={(value) =>
                       value === 'predictedKg'
-                        ? 'Predicted Yield (Ŷ)'
+                        ? 'Expected harvest'
                         : value === 'iceSlurryKg'
-                        ? 'Required Ice Slurry (kg)'
-                        : 'Actual Landed Weight'
+                        ? 'Ice to prepare'
+                        : 'Catch recorded'
                     }
                   />
                   <Area
