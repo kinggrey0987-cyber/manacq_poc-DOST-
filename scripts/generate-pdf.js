@@ -79,10 +79,10 @@ curY += 46;
 
 // Architecture Layers Summary Table
 const layers = [
-  { layer: 'Client Presentation', tech: 'React 18.3, Tailwind CSS 3.4, Recharts 2.13, qrcode.react 4.0, Lucide React', role: 'Bilingual mobile PWA, live composed SVG yield charts, digital batch ticket generation.' },
-  { layer: 'Offline Storage', tech: 'Browser IndexedDB via idb 8.0, Service Worker caching', role: 'Shoreline catch queue. Persists catches locally without network; auto-syncs when online.' },
-  { layer: 'Application & API', tech: 'Next.js 14.2 App Router (TypeScript 5.6, Node.js v20/v24)', role: 'DOST Form No. 2B forecasting engine, /api/batches, /api/forecast, /api/sms dispatcher.' },
-  { layer: 'Relational Database', tech: 'Embedded SQLite (dev.db) via Prisma ORM 5.22.0', role: 'Serverless relational persistence. Zero DB installation friction, 38-day Negros datasets.' },
+  { layer: 'Client Presentation', tech: 'React 18.3, Tailwind CSS 3.4, Recharts 2.13, qrcode.react 4.0, html5-qrcode', role: 'Bilingual EN/HIL mobile PWA, 7-day SVG yield charts, webcam QR scanning & print labels.' },
+  { layer: 'Offline Storage', tech: 'Browser IndexedDB via idb 8.0, PWA Service Worker (sw.js)', role: 'User-scoped shoreline catch queue. Auto-syncs to SQLite without duplicates on reconnect.' },
+  { layer: 'Application & API', tech: 'Next.js 14.2 App Router (TypeScript 5.6, scrypt + HMAC RBAC)', role: 'DOST Form 2B engine, Open-Meteo Marine + Lunar math, 401/403 RBAC guards, SMS outbox.' },
+  { layer: 'Relational Database', tech: 'Embedded SQLite (dev.db) via Prisma ORM 5.22.0', role: 'Serverless relational persistence with 7 models, 9 RBAC accounts & 38-day Negros datasets.' },
 ];
 
 doc.rect(45, curY, 522, 16).fill('#0f172a');
@@ -116,7 +116,9 @@ const tools = [
   { tool: 'Tailwind CSS', ver: '3.4.14', cat: 'Styling', desc: 'Utility-first responsive styles with custom marine tokens (ocean, crab, oyster, dost).' },
   { tool: 'Recharts', ver: '2.13.0', cat: 'Analytics', desc: 'Composed D3-powered area & bar charts for 7-day forecasts and spoilage loss trends.' },
   { tool: 'qrcode.react', ver: '4.0.1', cat: 'QR Passports', desc: 'High-density SVG and Canvas QR code generator for digital batch tickets.' },
-  { tool: 'Lucide React', ver: '0.454.0', cat: 'Icon Suite', desc: 'Maritime, scale, thermometer, snowflake, and emergency warning iconography.' },
+  { tool: 'html5-qrcode', ver: '2.3.8', cat: 'QR Scanner', desc: 'Client-side webcam QR scanner with batch-code search fallback (works on localhost/HTTPS).' },
+  { tool: 'Open-Meteo Marine', ver: 'Free API', cat: 'Tide Telemetry', desc: 'Zero-key 7-day hourly sea-level tides & wave heights paired with astronomical moon math.' },
+  { tool: 'Node crypto RBAC', ver: 'Built-in', cat: 'Security', desc: 'scrypt password hashing + HMAC-SHA256 HTTP-only cookie sessions with 401/403 guards.' },
 ];
 
 doc.rect(45, curY, 522, 16).fill('#0f172a');
@@ -199,12 +201,13 @@ p2Y += 66;
 p2Y = drawSectionHeading('4. Database Relational Models (Prisma ORM & SQLite dev.db)', p2Y);
 
 const models = [
+  { name: 'User (RBAC)', count: '9 Accounts', desc: '4 Cooperative Officers, 4 MSME Operators, 1 BFAR Analyst (scrypt + facility scoping).' },
   { name: 'Cooperative', count: '4 Entities', desc: 'E.B. Magalona Coastal Fisherfolk, Silay Crabbers, Victorias Oyster, Cadiz Reef.' },
   { name: 'ProcessingMSME', count: '4 Entities', desc: 'Negros Blue Crab Exports, Silay Cold-Chain, Victorias Cannery, Cadiz Fresh-Chill.' },
-  { name: 'CatchBatch', count: '100 Batches', desc: 'batchCode, species, weightKg, grade (A/B), boatId, status (LANDED/PRE_CHILLED/IN_TRANSIT/RECEIVED).' },
-  { name: 'TraceabilityLog', count: '300+ Logs', desc: 'Chain-of-custody audit trail: stage, actor, location, temperatureC, iceCondition, remarks.' },
+  { name: 'CatchBatch', count: '240+ Batches', desc: 'batchCode, species, weightKg, grade (A/B), boatId, status (LANDED/PRE_CHILLED/IN_TRANSIT/RECEIVED).' },
+  { name: 'TraceabilityLog', count: '900+ Logs', desc: 'Chain-of-custody audit trail: stage, actor, location, temperatureC, iceCondition, remarks.' },
   { name: 'EnvironmentalCondition', count: '152 Rows', desc: '38 days across all 4 LGUs: tideType, tideIndex, lunarPhase, lunarCoeff, weatherCoeff, isGaleWarning.' },
-  { name: 'SmsNotificationLog', count: '20+ Logs', desc: 'Transactional SMS outbox: recipientName, phone, role, language (EN/HIL), messageBody, sentAt.' },
+  { name: 'SmsNotificationLog', count: '30+ Logs', desc: 'Transactional SMS outbox: recipientName, phone, role, language (EN/HIL), messageBody, sentAt.' },
 ];
 
 doc.rect(45, p2Y, 522, 16).fill('#0f172a');

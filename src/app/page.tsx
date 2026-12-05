@@ -114,7 +114,8 @@ export default function HomePage() {
         if (res.status === 401 || res.status === 403) {
           throw new Error('Unauthorized role action');
         }
-        throw new Error('Failed to record catch to server');
+        const errorJson = await res.json().catch(() => null);
+        throw new Error(errorJson?.error || 'Failed to record catch to server');
       }
 
       const json = await res.json();
@@ -122,6 +123,9 @@ export default function HomePage() {
       setBatches((prev) => [created, ...prev]);
       return created;
     } catch (err: any) {
+      if (err instanceof Error && err.message !== 'Failed to fetch' && !/network|fetch/i.test(err.message)) {
+        throw err;
+      }
       console.error('Error logging catch online, saving offline:', err);
       return await handleAddBatchOffline(data);
     }

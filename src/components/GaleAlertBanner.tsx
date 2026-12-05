@@ -19,20 +19,20 @@ export const GaleAlertBanner: React.FC<GaleAlertBannerProps> = ({
   const isLiveApi = !isGaleWarning && simulationPreset === 'LIVE_MARINE_API';
 
   const weatherLabel = isLiveApi
-    ? 'Live Open-Meteo Marine + BFAR Verified'
+    ? 'Live coastal conditions'
     : isSpringPeak
-    ? 'Calm / Spring Waters (Ws: 1.05)'
-    : 'Normal Amihan Breeze (Ws: 1.05)';
+    ? 'Calm spring waters'
+    : 'Normal Amihan breeze';
   const tideLabel = isLiveApi
-    ? 'Live Guimaras Strait Sea-Level Range'
+    ? 'Live sea conditions'
     : isSpringPeak
-    ? 'Spring Tide (Ti: 1.22)'
-    : 'Moderate Tide (Ti: 1.00)';
+    ? 'Spring tide'
+    : 'Moderate tide';
   const lunarLabel = isLiveApi
-    ? 'Live Astronomical Moon Phase'
+    ? 'Live moon phase'
     : isSpringPeak
-    ? 'Full Moon Peak Crab Movement (Lp: 1.18)'
-    : 'Quarter Moon Phase (Lp: 0.95)';
+    ? 'Full moon — higher crab activity'
+    : 'Quarter moon';
 
   return (
     <div className="w-full no-print">
@@ -69,28 +69,28 @@ export const GaleAlertBanner: React.FC<GaleAlertBannerProps> = ({
               <span className="flex items-center gap-1.5 font-medium text-sky-800">
                 <CloudSun className="w-4 h-4 text-amber-500" />
                 <span>
-                  PAGASA Coastal: <strong>{weatherLabel}</strong>
+                  Coastal weather: <strong>{weatherLabel}</strong>
                 </span>
               </span>
               <span className="hidden md:inline-flex items-center gap-1.5 text-slate-600">
                 <Waves className="w-4 h-4 text-cyan-600" />
                 <span>
-                  Tidal Corridor: <strong>{tideLabel}</strong>
+                  Tide: <strong>{tideLabel}</strong>
                 </span>
               </span>
               <span className="hidden lg:inline-flex items-center gap-1.5 text-slate-600">
                 <Moon className="w-4 h-4 text-indigo-500" />
                 <span>
-                  Lunar Phase: <strong>{lunarLabel}</strong>
+                  Moon phase: <strong>{lunarLabel}</strong>
                 </span>
               </span>
             </div>
             <div className="flex items-center gap-2">
               <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
               <span className="text-slate-500 font-medium">
-                Live DOST Form No. 2B:{' '}
+                Forecast status:{' '}
                 <span className="text-emerald-700 font-bold">
-                  Crabs (α:1.0, β:1.05) • Oysters (α:1.0, β:0.92)
+                  Adjusted for crab and oyster harvest patterns
                 </span>
               </span>
             </div>

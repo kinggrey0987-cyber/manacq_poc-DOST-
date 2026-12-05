@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test:e2e": "node tests/e2e-api-test.js",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
     "seed": "node prisma/seed.js"
@@ -31,6 +32,7 @@
     "@types/react-dom": "^18.3.1",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.47",
+    "pptxgenjs": "^4.0.1",
     "prisma": "^5.21.1",
     "tailwindcss": "^3.4.14",
     "typescript": "^5.6.3"

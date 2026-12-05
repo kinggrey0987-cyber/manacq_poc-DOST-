@@ -23,6 +23,9 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const selectedSpecies = (searchParams.get('species') as Species | 'ALL') || 'BLUE_SWIMMING_CRAB';
     const requestedMunicipality = searchParams.get('municipality');
+    if (selectedSpecies !== 'ALL' && selectedSpecies !== 'BLUE_SWIMMING_CRAB' && selectedSpecies !== 'OYSTER') {
+      return NextResponse.json({ success: false, error: 'Unsupported species.' }, { status: 400 });
+    }
 
     // Enforce Option A & facility isolation:
     // - COOPERATIVE_OFFICER: locked strictly to own municipality (403 on other municipalities)
@@ -80,9 +83,14 @@ export async function GET(request: Request) {
     });
 
     const sortedDates = Array.from(datesSet).sort();
-    const last7Dates = sortedDates.slice(-7);
     const todayStr = new Date().toISOString().split('T')[0];
     const latestDate = sortedDates[sortedDates.length - 1] || todayStr;
+    const latestDateObj = new Date(`${latestDate}T00:00:00Z`);
+    const last7Dates = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(latestDateObj);
+      date.setUTCDate(date.getUTCDate() - (6 - index));
+      return date.toISOString().split('T')[0];
+    });
 
     // Collect forward 7 days from seeded EnvironmentalCondition schedules,
     // and dynamically synthesize any missing future days so forwardSeries never goes empty.
@@ -237,9 +245,12 @@ export async function GET(request: Request) {
           const actual = dailyMap[d]?.[muni]?.[sp] || 0;
           actualTotal += actual;
 
-          const historySlice = sortedDates
-            .slice(Math.max(0, sortedDates.indexOf(d) - 6), sortedDates.indexOf(d) + 1)
-            .map((histDate) => dailyMap[histDate]?.[muni]?.[sp] || 0);
+          const historySlice = Array.from({ length: 7 }, (_, offset) => {
+            const date = new Date(`${d}T00:00:00Z`);
+            date.setUTCDate(date.getUTCDate() - (6 - offset));
+            const histDate = date.toISOString().split('T')[0];
+            return dailyMap[histDate]?.[muni]?.[sp] || 0;
+          });
 
           const env = resolveEnvForDate(muni, d, d === latestDate);
           const isDayGale = isGaleWarningOverride && d === latestDate;

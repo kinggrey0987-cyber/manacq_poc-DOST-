@@ -91,12 +91,20 @@ export async function syncPendingCatches(ownerUserId?: string): Promise<{
     }
 
     const result = await res.json();
-    if (result.success) {
-      await clearPendingCatches(ownerUserId);
+    if (result.success || Array.isArray(result.results)) {
+      const succeeded = new Set<string>(
+        (result.results || pending.map((item) => ({ batchCode: item.batchCode, status: 'synced' })))
+          .filter((item: { status: string }) => item.status === 'synced' || item.status === 'already_synced')
+          .map((item: { batchCode: string }) => item.batchCode)
+      );
+      for (const item of pending) {
+        if (succeeded.has(item.batchCode)) await deletePendingCatch(item.id);
+      }
       return {
-        success: true,
-        syncedCount: pending.length,
-        failedCount: 0,
+        success: result.success === true,
+        syncedCount: succeeded.size,
+        failedCount: pending.length - succeeded.size,
+        errors: result.errors,
       };
     } else {
       return {

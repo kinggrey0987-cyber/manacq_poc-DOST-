@@ -134,7 +134,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   AquaTrace
                 </span>
                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-300 uppercase">
-                  RBAC POC
+                  Demo version
                 </span>
               </div>
               <p className="text-xs text-slate-500 leading-none hidden sm:block">

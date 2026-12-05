@@ -272,13 +272,13 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
           {isGaleWarning ? (
             <>
               <ShieldAlert className="w-4 h-4 text-red-600" />
-              <span>BFAR Advisory: PAGASA Gale Warning (Standby)</span>
+              <span>Safety alert: Gale warning — prepare for unsafe sea conditions</span>
             </>
           ) : currentPreset === 'LIVE_MARINE_API' ? (
             <>
               <Waves className="w-4 h-4 text-teal-600" />
               <span>
-                Live Open-Meteo + Moon
+                Live coastal and moon conditions
                 {forecastData?.liveTelemetry
                   ? ` (${forecastData.liveTelemetry.tidalRangeM}m tide • ${forecastData.liveTelemetry.illuminationPct}% moon)`
                   : ''}
@@ -287,12 +287,12 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
           ) : currentPreset === 'SPRING_TIDE_FULL_MOON' ? (
             <>
               <Moon className="w-4 h-4 text-sky-600" />
-              <span>BFAR Advisory: Spring Tide + Full Moon Peak</span>
+                <span>Coastal conditions: Spring tide and full moon</span>
             </>
           ) : (
             <>
               <Sun className="w-4 h-4 text-emerald-600" />
-              <span>BFAR Advisory: Normal Amihan (Fair Waters)</span>
+                <span>Coastal conditions: Normal Amihan and fair waters</span>
             </>
           )}
         </div>
@@ -307,7 +307,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
               {t.galeActiveWarning}
             </p>
             <p className="mt-1 text-red-800 leading-relaxed">
-              All harvest forecasts for Northern Negros Corridor (E.B. Magalona, Silay, Victorias, Cadiz) are halted to 0.0 kg (Ws = 0.00). Small seacraft prohibited from navigating. Emergency SMS alerts logged to all 4 cooperatives and MSME plants.
+              Forecasting is paused for the Northern Negros coastal corridor because sea conditions may be unsafe for small boats. Emergency alerts have been recorded for the cooperatives and processing facilities.
             </p>
           </div>
         </div>
@@ -340,7 +340,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-            <span>Projected Daily Yield (Ŷ)</span>
+            <span>Expected daily catch</span>
             <TrendingUp className="w-4 h-4 text-ocean-600" />
           </div>
           <div className="flex items-baseline gap-2">
@@ -350,7 +350,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
             <span className="text-sm font-bold text-slate-500">kg</span>
           </div>
           <p className="text-[11px] text-slate-500 mt-2 flex items-center gap-1 font-mono">
-            {isGaleWarning ? 'Ws = 0.00 (Halted)' : 'Ŷ = α · WMA · β(Ti·Lp) · γ(Ws)'}
+            {isGaleWarning ? 'Forecast paused for safety' : 'Based on recent catches, tide, moon, and weather'}
           </p>
         </div>
 
@@ -366,7 +366,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
             <span className="text-sm font-bold text-sky-700">kg slurry</span>
           </div>
           <p className="text-[11px] text-slate-500 mt-2">
-            Crabs (1:1.5 ratio) • Oysters (1:1.0 ratio) Sub-4°C
+            Crab: 1.5 kg ice per kg • Oyster: 1 kg ice per kg • Keep below 4°C
           </p>
         </div>
 
@@ -535,31 +535,31 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
         {forecastData?.forecasts && forecastData.forecasts[0] && (
           <div className="mt-6 pt-4 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
             <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-              <span className="text-[10px] text-slate-400 uppercase font-bold block">WMA Catch (7-Day)</span>
+              <span className="text-[10px] text-slate-400 uppercase font-bold block">Recent catch average (7 days)</span>
               <span className="text-sm font-extrabold text-slate-800">{forecastData.forecasts[0].wmaCatch} kg</span>
               <span className="text-[9px] text-slate-500 block">Weights: [5%, 5%, 10%, 10%, 20%, 25%, 25%]</span>
             </div>
 
             <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-              <span className="text-[10px] text-slate-400 uppercase font-bold block">Tide Index (Ti)</span>
+              <span className="text-[10px] text-slate-400 uppercase font-bold block">Tide influence</span>
               <span className="text-sm font-extrabold text-slate-800">{forecastData.forecasts[0].tideIndex}x</span>
               <span className="text-[9px] text-slate-500 block truncate">{forecastData.forecasts[0].tideType}</span>
             </div>
 
             <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-              <span className="text-[10px] text-slate-400 uppercase font-bold block">Lunar Coeff (Lp)</span>
+              <span className="text-[10px] text-slate-400 uppercase font-bold block">Moon influence</span>
               <span className="text-sm font-extrabold text-slate-800">{forecastData.forecasts[0].lunarCoeff}x</span>
               <span className="text-[9px] text-slate-500 block truncate">{forecastData.forecasts[0].lunarPhase}</span>
             </div>
 
             <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-              <span className="text-[10px] text-slate-400 uppercase font-bold block">Weather Severity (Ws)</span>
+              <span className="text-[10px] text-slate-400 uppercase font-bold block">Weather influence</span>
               <span className="text-sm font-extrabold text-slate-800">{forecastData.forecasts[0].weatherCoeff.toFixed(2)}x</span>
               <span className="text-[9px] text-slate-500 block truncate">{forecastData.forecasts[0].weatherStatus}</span>
             </div>
 
             <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 col-span-2 sm:col-span-1">
-              <span className="text-[10px] text-slate-400 uppercase font-bold block">Calibration Weights</span>
+              <span className="text-[10px] text-slate-400 uppercase font-bold block">Product adjustment</span>
               <span className="text-sm font-extrabold text-ocean-700">
                 α:{forecastData.forecasts[0].alpha} β:{forecastData.forecasts[0].beta}
               </span>
@@ -835,7 +835,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                 {isUpdatingStatus ? (
                   <>
                     <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    <span>Persisting to SQLite Database...</span>
+                    <span>Saving update...</span>
                   </>
                 ) : (
                   <>

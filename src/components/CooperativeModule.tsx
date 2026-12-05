@@ -543,7 +543,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
           <div className="bg-gradient-to-br from-slate-900 to-ocean-950 text-white rounded-2xl p-6 shadow-md border border-slate-800">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-3">
               <span className="text-xs font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4" /> DOST Form No. 2B Calibration
+                <Sparkles className="w-4 h-4" /> Harvest Forecast Guide
               </span>
               <span className="text-[10px] bg-sky-900/80 text-sky-200 px-2 py-0.5 rounded font-mono">
                 CHMSU POC
@@ -552,24 +552,24 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
 
             <p className="text-xs text-slate-300 leading-relaxed">
               {lang === 'en'
-                ? 'Every logged catch dynamically feeds into the corridor 7-day WMA harvest forecast and live cold-chain staging calculations for partnered MSMEs.'
+                ? 'Every catch you record helps estimate the next 7 days of expected harvest and shows how much ice and storage space processing facilities may need.'
                 : 'Kada narekord nga dakop ginagamit sa pagkalkular sang patubas kag kinahanglanon nga yelo sang mga planta sa Northern Negros.'}
             </p>
 
             <div className="bg-slate-800/80 rounded-xl p-3 mt-4 border border-slate-700 font-mono text-[11px] text-sky-200">
               <p className="text-slate-400 text-[10px] uppercase font-sans mb-1 font-semibold">
-                Predictive Equation:
+                How the estimate works:
               </p>
-              <code>Ŷ = α · WMA_catch · β(Ti · Lp) · γ(Ws)</code>
+              <code>Recent catches × product, tide, moon, and weather conditions</code>
             </div>
 
             <div className="grid grid-cols-2 gap-2 mt-4 text-[11px]">
               <div className="bg-slate-800/50 p-2.5 rounded-lg border border-slate-700/60">
-                <span className="text-slate-400 block text-[10px]">Crab Ice Slurry</span>
+                <span className="text-slate-400 block text-[10px]">Ice needed for crab</span>
                 <strong className="text-amber-400 text-xs">1.5 kg / kg catch</strong>
               </div>
               <div className="bg-slate-800/50 p-2.5 rounded-lg border border-slate-700/60">
-                <span className="text-slate-400 block text-[10px]">Cold Box Crate</span>
+                <span className="text-slate-400 block text-[10px]">Cold-storage box guide</span>
                 <strong className="text-sky-300 text-xs">25 kg capacity</strong>
               </div>
             </div>
@@ -578,15 +578,15 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
           <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm text-xs">
             <h3 className="font-extrabold text-slate-800 flex items-center gap-2 mb-2">
               <HardDriveDownload className="w-4 h-4 text-ocean-600" />
-              <span>Offline-First IDB Architecture</span>
+              <span>Works without internet</span>
             </h3>
             <p className="text-slate-600 leading-relaxed">
-              Landing docks without cellular reception log catches directly to IndexedDB. Once online connectivity is restored, the queue auto-flushes into SQLite with zero duplicate tickets.
+              You can record catches even when there is no mobile signal. Your records are saved on this device and sent to the main system automatically when the connection returns.
             </p>
             <div className="mt-3 flex items-center justify-between text-slate-500 font-medium pt-2 border-t border-slate-100">
-              <span>{lang === 'en' ? 'Offline Queue Status:' : 'Rekord nga Naka-offline:'}</span>
+              <span>{lang === 'en' ? 'Records waiting to send:' : 'Mga rekord nga nagahulat ipadala:'}</span>
               <span className="font-bold text-slate-800">
-                {pendingSyncCount} {lang === 'en' ? 'queued' : 'nahulat'}
+                {pendingSyncCount} {lang === 'en' ? (pendingSyncCount === 1 ? 'record' : 'records') : 'ka rekord'}
               </span>
             </div>
           </div>

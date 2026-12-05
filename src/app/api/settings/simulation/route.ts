@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { apiError, serverError } from '@/lib/apiErrors';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,8 +37,8 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { preset } = body; // 'NORMAL_AMIHAN' | 'SPRING_TIDE_FULL_MOON' | 'PAGASA_GALE_WARNING'
 
-    if (!preset) {
-      return NextResponse.json({ success: false, error: 'Preset is required' }, { status: 400 });
+    if (!['NORMAL_AMIHAN', 'SPRING_TIDE_FULL_MOON', 'PAGASA_GALE_WARNING', 'LIVE_MARINE_API'].includes(preset)) {
+      return apiError('Unsupported simulation preset.', 400, 'INVALID_PRESET');
     }
 
     const isGale = preset === 'PAGASA_GALE_WARNING';
@@ -106,8 +107,7 @@ export async function POST(request: Request) {
       isGaleWarning: isGale,
       message: `Environment simulation preset updated to ${preset}.`,
     });
-  } catch (error: any) {
-    console.error('Error updating simulation preset:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    return serverError(error, 'Unable to update simulation preset.');
   }
 }

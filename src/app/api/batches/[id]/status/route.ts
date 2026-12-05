@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { apiError, serverError } from '@/lib/apiErrors';
+import { isBatchStatus, finiteNumber, text } from '@/lib/validation';
+import { isAllowedStatusTransition } from '@/lib/batchStateMachine';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,8 +50,11 @@ export async function PATCH(
       );
     }
 
-    const tempNum = temperatureC !== undefined ? parseFloat(temperatureC) : (existing.temperatureC ?? 2.4);
+    if (!isBatchStatus(status || existing.status)) return apiError('Unsupported batch status.', 400, 'INVALID_STATUS');
+    const tempNum = temperatureC !== undefined ? finiteNumber(temperatureC) : (existing.temperatureC ?? 2.4);
+    if (tempNum === null || tempNum < -20 || tempNum > 60) return apiError('Temperature must be a valid value between -20°C and 60°C.', 400, 'INVALID_TEMPERATURE');
     const targetStatus = status || existing.status;
+    if (!isAllowedStatusTransition(existing.status as any, targetStatus as any)) return apiError(`Invalid status transition from ${existing.status} to ${targetStatus}.`, 409, 'INVALID_TRANSITION');
 
     const isColdStage =
       targetStatus === 'PRE_CHILLED' ||
@@ -56,7 +62,7 @@ export async function PATCH(
       targetStatus === 'RECEIVED';
     const isThermalBreach = isColdStage && tempNum > 4.0;
 
-    const baseRemarks = remarks || `Traceability advanced to ${targetStatus}.`;
+    const baseRemarks = text(remarks, 500) || `Traceability advanced to ${targetStatus}.`;
     const finalRemarks = isThermalBreach
       ? `${baseRemarks} [THERMAL BREACH ALERT: ${tempNum.toFixed(1)}°C exceeds 4.0°C cold-chain threshold]`
       : baseRemarks;
@@ -74,14 +80,14 @@ export async function PATCH(
       data: {
         catchBatchId: id,
         stage: targetStatus,
-        actor: actor || `${user.fullName} (${existing.msme.name})`,
+        actor: `${user.fullName} (${existing.msme.name})`,
         location:
-          location ||
+          text(location, 160) ||
           (targetStatus === 'RECEIVED' ? existing.msme.name : existing.cooperative.landingDock),
         temperatureC: tempNum,
         iceCondition: isThermalBreach
-          ? `${iceCondition || 'Ice Check'} (THERMAL BREACH >4°C)`
-          : iceCondition || 'Cold Chain Slurry Verified',
+          ? `${text(iceCondition, 160) || 'Ice Check'} (THERMAL BREACH >4°C)`
+          : text(iceCondition, 160) || 'Cold Chain Slurry Verified',
         remarks: finalRemarks,
         timestamp: new Date(),
       },
@@ -134,11 +140,7 @@ export async function PATCH(
       data: fullBatch,
       addedLog: newLog,
     });
-  } catch (error: any) {
-    console.error('Error updating status:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Internal server error' },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    return serverError(error, 'Unable to update batch status.');
   }
 }

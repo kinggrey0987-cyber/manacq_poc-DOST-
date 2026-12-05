@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { apiError, serverError } from '@/lib/apiErrors';
+import { isQualityGrade, isSpecies, parseLimit, positiveNumber, validDateString, text } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,9 +16,12 @@ export async function GET(request: Request) {
     const species = searchParams.get('species');
     const municipality = searchParams.get('municipality');
     const status = searchParams.get('status');
-    const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!) : 100;
+    const limit = parseLimit(searchParams.get('limit'));
+    if (limit === null) return apiError('Limit must be an integer between 1 and 500.', 400, 'INVALID_LIMIT');
 
     const where: any = {};
+    if (species && species !== 'ALL' && !isSpecies(species)) return apiError('Unsupported species.', 400, 'INVALID_SPECIES');
+    if (status && status !== 'ALL' && !['LANDED', 'PRE_CHILLED', 'IN_TRANSIT', 'RECEIVED'].includes(status)) return apiError('Unsupported status.', 400, 'INVALID_STATUS');
     if (species && species !== 'ALL') where.species = species;
     if (status && status !== 'ALL') where.status = status;
 
@@ -50,12 +55,8 @@ export async function GET(request: Request) {
     });
 
     return NextResponse.json({ success: true, data: batches });
-  } catch (error: any) {
-    console.error('Error fetching batches:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Internal server error' },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    return serverError(error, 'Unable to fetch batches.');
   }
 }
 
@@ -75,12 +76,10 @@ export async function POST(request: Request) {
       harvestDate,
     } = body;
 
-    if (!species || !weightKg || !boatId) {
-      return NextResponse.json(
-        { success: false, error: 'Missing required catch fields (species, weightKg, boatId)' },
-        { status: 400 }
-      );
-    }
+    const weight = positiveNumber(weightKg);
+    if (!isSpecies(species) || weight === null || !text(boatId, 120)) return apiError('Species, positive weight, and boat ID are required.', 400, 'INVALID_BATCH');
+    if (!isQualityGrade(grade)) return apiError('Unsupported quality grade.', 400, 'INVALID_GRADE');
+    if (harvestDate !== undefined && !validDateString(harvestDate)) return apiError('Harvest date must be YYYY-MM-DD.', 400, 'INVALID_DATE');
 
     // Enforce municipality & cooperative strictly from authenticated officer profile
     const coop = user.cooperativeId
@@ -106,7 +105,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const weight = parseFloat(weightKg);
     const isCrab = species === 'BLUE_SWIMMING_CRAB';
     const dateStr = harvestDate || new Date().toISOString().split('T')[0];
     const codePrefix = coop.code.replace('COOP-', '');
@@ -174,11 +172,7 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({ success: true, data: fullBatch }, { status: 201 });
-  } catch (error: any) {
-    console.error('Error creating batch:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Internal server error' },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    return serverError(error, 'Unable to create batch.');
   }
 }

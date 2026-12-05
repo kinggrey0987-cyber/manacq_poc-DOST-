@@ -5,7 +5,11 @@ import prisma from './prisma';
 import { SessionUser, UserRole, Municipality } from './types';
 
 export const SESSION_COOKIE_NAME = 'aquatrace_session';
-const AUTH_SECRET = process.env.AUTH_SECRET || 'aquatrace-dost-chmsu-local-poc-secret-2026';
+const AUTH_SECRET = process.env.AUTH_SECRET || (
+  process.env.NODE_ENV === 'production'
+    ? ''
+    : 'aquatrace-dost-chmsu-local-poc-secret-2026'
+);
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
 export function hashPassword(plain: string): string {
@@ -31,6 +35,7 @@ interface TokenPayload {
 }
 
 export function createSessionToken(userId: string, role: UserRole): string {
+  if (!AUTH_SECRET) throw new Error('AUTH_SECRET is required in production.');
   const payload: TokenPayload = {
     userId,
     role,
@@ -46,6 +51,7 @@ export function createSessionToken(userId: string, role: UserRole): string {
 
 export function verifySessionToken(token: string): TokenPayload | null {
   try {
+    if (!AUTH_SECRET) return null;
     const parts = token.split('.');
     if (parts.length !== 2) return null;
     const [encodedPayload, sig] = parts;
@@ -60,7 +66,8 @@ export function verifySessionToken(token: string): TokenPayload | null {
     if (!crypto.timingSafeEqual(sigBuf, expectedBuf)) return null;
 
     const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8')) as TokenPayload;
-    if (!payload.userId || !payload.exp || Date.now() > payload.exp) return null;
+    if (!payload.userId || !payload.exp || !payload.role || Date.now() > payload.exp) return null;
+    if (!['COOPERATIVE_OFFICER', 'MSME_OPERATOR', 'BFAR_ANALYST'].includes(payload.role)) return null;
     return payload;
   } catch {
     return null;

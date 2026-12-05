@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { apiError, serverError } from '@/lib/apiErrors';
+import { parseLimit, text } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +16,8 @@ export async function GET(request: Request) {
     const search = searchParams.get('search');
     const role = searchParams.get('role');
     const language = searchParams.get('language');
-    const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!) : 100;
+    const limit = parseLimit(searchParams.get('limit'));
+    if (limit === null) return apiError('Limit must be an integer between 1 and 500.', 400, 'INVALID_LIMIT');
 
     const where: any = {};
 
@@ -68,9 +71,8 @@ export async function GET(request: Request) {
     });
 
     return NextResponse.json({ success: true, data: logs });
-  } catch (error: any) {
-    console.error('Error fetching SMS logs:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    return serverError(error, 'Unable to fetch SMS logs.');
   }
 }
 
@@ -82,8 +84,8 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { recipientName, recipientPhone, role, language = 'EN', messageBody, batchCode } = body;
 
-    if (!recipientName || !recipientPhone || !messageBody) {
-      return NextResponse.json({ success: false, error: 'Missing required SMS fields' }, { status: 400 });
+    if (!text(recipientName, 160) || !text(recipientPhone, 40) || !text(messageBody, 1000)) {
+      return apiError('Recipient name, phone, and message are required.', 400, 'INVALID_SMS');
     }
 
     const created = await prisma.smsNotificationLog.create({
@@ -99,7 +101,7 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({ success: true, data: created }, { status: 201 });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    return serverError(error, 'Unable to create SMS log.');
   }
 }

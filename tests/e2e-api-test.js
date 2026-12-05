@@ -175,7 +175,7 @@ async function testSuite() {
   const breachRes = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Cookie: msmeNegros.cookie },
-    body: JSON.stringify({ status: 'PRE_CHILLED', temperatureC: 6.4 }),
+    body: JSON.stringify({ status: 'RECEIVED', temperatureC: 6.4 }),
   });
   assert.strictEqual((await breachRes.json()).thermalBreach, true);
 
