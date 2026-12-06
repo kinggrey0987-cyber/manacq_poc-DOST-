@@ -1,5 +1,10 @@
 const { PrismaClient } = require('@prisma/client');
 const crypto = require('crypto');
+const {
+  ACTIVE_BATCH_CONFIGS,
+  SEED_ICE_MULTIPLIERS,
+  TRACE_STAGE_TEMPERATURES,
+} = require('./active-batch-config');
 const { seedDemoReceiptAssessments } = require('./seed-demo-receipt-assessments');
 const prisma = new PrismaClient();
 
@@ -78,14 +83,6 @@ const MSMES = [
     contactEmail: 'qa@cadizfreshchill.ph',
   },
 ];
-
-const SEED_ICE_MULTIPLIERS = {
-  BLUE_SWIMMING_CRAB: 1.5,
-  OYSTER: 1.0,
-  MILKFISH: 1.0,
-  TILAPIA: 1.0,
-  SHRIMP: 1.0,
-};
 
 function formatDate(d) {
   return d.toISOString().split('T')[0];
@@ -322,30 +319,8 @@ async function main() {
 
   // 7. Insert Exactly 12 Active QR-Coded Batches for Today
   // 3 LANDED, 3 PRE_CHILLED, 3 IN_TRANSIT, 3 RECEIVED
-  const activeConfigs = [
-    // 3 LANDED
-    { status: 'LANDED', coopCode: 'COOP-MAG', msmeCode: 'MSME-NBC', species: 'BLUE_SWIMMING_CRAB', weightKg: 52.5, grade: 'GRADE_A', boatId: 'F/B Sto. Niño', tempC: 4.8 },
-    { status: 'LANDED', coopCode: 'COOP-SLY', msmeCode: 'MSME-SCS', species: 'BLUE_SWIMMING_CRAB', weightKg: 46.0, grade: 'GRADE_A', boatId: 'F/B Silay Pearl', tempC: 4.5 },
-    { status: 'LANDED', coopCode: 'COOP-VIC', msmeCode: 'MSME-VMC', species: 'MILKFISH', weightKg: 85.0, grade: 'GRADE_B', boatId: 'F/B Malihao Star', tempC: 6.2 },
-
-    // 3 PRE_CHILLED
-    { status: 'PRE_CHILLED', coopCode: 'COOP-MAG', msmeCode: 'MSME-NBC', species: 'BLUE_SWIMMING_CRAB', weightKg: 64.0, grade: 'GRADE_A', boatId: 'F/B Blue Horizon', tempC: 2.2 },
-    { status: 'PRE_CHILLED', coopCode: 'COOP-CDZ', msmeCode: 'MSME-CFP', species: 'TILAPIA', weightKg: 58.0, grade: 'GRADE_A', boatId: 'F/B Cadiz Queen', tempC: 2.1 },
-    { status: 'PRE_CHILLED', coopCode: 'COOP-VIC', msmeCode: 'MSME-VMC', species: 'OYSTER', weightKg: 110.0, grade: 'GRADE_A', boatId: 'F/B Sugarlandia Sea', tempC: 2.4 },
-
-    // 3 IN_TRANSIT
-    { status: 'IN_TRANSIT', coopCode: 'COOP-MAG', msmeCode: 'MSME-NBC', species: 'BLUE_SWIMMING_CRAB', weightKg: 78.5, grade: 'GRADE_A', boatId: 'F/B Tomongtong Star', tempC: 2.5 },
-    { status: 'IN_TRANSIT', coopCode: 'COOP-SLY', msmeCode: 'MSME-SCS', species: 'BLUE_SWIMMING_CRAB', weightKg: 42.0, grade: 'GRADE_B', boatId: 'F/B Sea Runner', tempC: 2.8 },
-    { status: 'IN_TRANSIT', coopCode: 'COOP-CDZ', msmeCode: 'MSME-CFP', species: 'SHRIMP', weightKg: 95.0, grade: 'GRADE_A', boatId: 'F/B Banquerohan Explorer', tempC: 2.3 },
-
-    // 3 RECEIVED
-    { status: 'RECEIVED', coopCode: 'COOP-MAG', msmeCode: 'MSME-NBC', species: 'BLUE_SWIMMING_CRAB', weightKg: 88.0, grade: 'GRADE_A', boatId: 'F/B San Pedro', tempC: 1.8 },
-    { status: 'RECEIVED', coopCode: 'COOP-VIC', msmeCode: 'MSME-VMC', species: 'OYSTER', weightKg: 135.0, grade: 'GRADE_A', boatId: 'F/B San Roque IV', tempC: 1.9 },
-    { status: 'RECEIVED', coopCode: 'COOP-CDZ', msmeCode: 'MSME-CFP', species: 'BLUE_SWIMMING_CRAB', weightKg: 105.0, grade: 'GRADE_A', boatId: 'F/B Northern Star', tempC: 1.7 },
-  ];
-
   let activeIndex = 0;
-  for (const cfg of activeConfigs) {
+  for (const cfg of ACTIVE_BATCH_CONFIGS) {
     activeIndex++;
     const coop = createdCoops[cfg.coopCode];
     const msme = createdMsmes[cfg.msmeCode];
@@ -395,7 +370,7 @@ async function main() {
                  st === 'IN_TRANSIT' ? 'Insulated Van Logistics Driver' :
                  `${msme.name} Quality Officer`,
           location: st === 'RECEIVED' ? msme.name : coop.landingDock,
-          temperatureC: st === 'LANDED' ? 4.5 : (st === 'PRE_CHILLED' ? 2.2 : (st === 'IN_TRANSIT' ? 2.5 : 1.8)),
+          temperatureC: st === cfg.status ? cfg.tempC : TRACE_STAGE_TEMPERATURES[st],
           iceCondition: st === 'LANDED' ? 'Initial Slurry Immersion' :
                         st === 'PRE_CHILLED' ? 'Continuous Ice Slurry Submersion' :
                         st === 'IN_TRANSIT' ? '50L Cold Boxes Replenished' : 'Cold Room 2°C Storage',

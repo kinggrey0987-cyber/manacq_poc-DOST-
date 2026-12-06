@@ -135,7 +135,7 @@ npm install
 # 2. Sync database schema to SQLite
 npx prisma db push
 
-# 3. Seed 30 days of Northern Negros data
+# 3. Seed 30 days of Northern Negros data (clears and rebuilds the database)
 node prisma/seed.js
 
 # 4. Start the application
@@ -145,6 +145,15 @@ npm run build && npm start
 ```
 
 Open `http://localhost:3000` in your web browser.
+
+For an existing database, do not run the full seeder above. Preview and then add only missing current-day sample batches to balance custody stages and include products without forecast profiles:
+
+```bash
+npm run seed:active-samples
+npm run seed:active-samples -- --apply
+```
+
+The additive seeder preserves existing rows, targets three batches per custody stage, and does not create receipt-loss assessments. It previews by default and stops if the current data cannot be safely balanced.
 
 For an existing demo database, preview and then add only clearly marked synthetic receipt assessments without clearing existing records:
 

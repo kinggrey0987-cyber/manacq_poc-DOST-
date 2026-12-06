@@ -11,7 +11,8 @@
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
     "seed": "node prisma/seed.js",
-    "seed:demo-assessments": "node prisma/seed-demo-receipt-assessments.js"
+    "seed:demo-assessments": "node prisma/seed-demo-receipt-assessments.js",
+    "seed:active-samples": "node prisma/seed-active-batches.js"
   },
   "dependencies": {
     "@prisma/client": "^5.21.1",
