@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { Species, Municipality } from '@/lib/types';
-import { COMMODITY_CONFIG, computeHarvestForecast } from '@/lib/forecastingEngine';
+import { COMMODITY_LIST, getCommodity } from '@/lib/commodities';
+import { computeHarvestForecast } from '@/lib/forecastingEngine';
 import { computeLunarPhase, fetchLiveMarineForecast, LiveDailyMarineDay } from '@/lib/marineTelemetry';
 import { requireAuth } from '@/lib/auth';
+import { isSpecies } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,11 +23,12 @@ export async function GET(request: Request) {
 
   try {
     const { searchParams } = new URL(request.url);
-    const selectedSpecies = (searchParams.get('species') as Species | 'ALL') || 'BLUE_SWIMMING_CRAB';
-    const requestedMunicipality = searchParams.get('municipality');
-    if (selectedSpecies !== 'ALL' && selectedSpecies !== 'BLUE_SWIMMING_CRAB' && selectedSpecies !== 'OYSTER') {
+    const speciesParam = searchParams.get('species') || 'BLUE_SWIMMING_CRAB';
+    if (speciesParam !== 'ALL' && !isSpecies(speciesParam)) {
       return NextResponse.json({ success: false, error: 'Unsupported species.' }, { status: 400 });
     }
+    const selectedSpecies = speciesParam as Species | 'ALL';
+    const requestedMunicipality = searchParams.get('municipality');
 
     // Enforce Option A & facility isolation:
     // - COOPERATIVE_OFFICER: locked strictly to own municipality (403 on other municipalities)
@@ -125,7 +128,7 @@ export async function GET(request: Request) {
 
     const speciesList: Species[] =
       selectedSpecies === 'ALL'
-        ? ['BLUE_SWIMMING_CRAB', 'OYSTER']
+        ? COMMODITY_LIST.map((commodity) => commodity.code)
         : [selectedSpecies as Species];
 
     // If LIVE_MARINE_API is active, fetch free 7-day Open-Meteo Marine + Astronomical Lunar telemetry
@@ -362,8 +365,11 @@ export async function GET(request: Request) {
 
     const iceMultiplierLabel =
       selectedSpecies === 'ALL'
-        ? '1.5x Crab / 1.0x Oyster'
-        : `${COMMODITY_CONFIG[selectedSpecies as Species].iceMultiplier.toFixed(1)}x`;
+        ? 'Product-specific settings (POC examples included)'
+        : `${getCommodity(selectedSpecies).iceMultiplier.toFixed(1)}x`;
+    const demoProfilesIncluded = speciesList
+      .filter((species) => getCommodity(species).demoOnly)
+      .map((species) => getCommodity(species).name);
 
     const firstLive =
       preset === 'LIVE_MARINE_API' ? liveMarineMap[munisToProcess[0]]?.[0] : undefined;
@@ -375,6 +381,7 @@ export async function GET(request: Request) {
         isGaleWarningOverride,
         latestDate,
         iceMultiplierLabel,
+        demoProfilesIncluded,
         liveTelemetry: firstLive
           ? {
               source: firstLive.source,

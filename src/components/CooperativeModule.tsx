@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { CatchBatchItem, Species, QualityGrade, Municipality, SessionUser } from '@/lib/types';
 import { Language, translations } from '@/lib/i18n';
-import { getCommodity } from '@/lib/commodities';
+import { COMMODITY_LIST, getCommodity } from '@/lib/commodities';
 import { QrTicketModal } from './QrTicketModal';
 import {
   Scale,
@@ -255,59 +255,47 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
               <label className="block font-bold text-slate-700 mb-2">
                 {t.speciesLabel}
               </label>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSpecies('BLUE_SWIMMING_CRAB');
-                    setNotes(getCommodity('BLUE_SWIMMING_CRAB').defaultNotes);
-                  }}
-                  className={`flex items-center gap-3 p-3 rounded-xl border transition-all text-left ${
-                    species === 'BLUE_SWIMMING_CRAB'
-                      ? 'border-crab-500 bg-crab-50/70 text-crab-950 ring-2 ring-crab-500/20 shadow-sm'
-                      : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="text-2xl">{getCommodity('BLUE_SWIMMING_CRAB').icon}</span>
-                  <div>
-                    <span className="font-extrabold block text-xs">
-                      {lang === 'en' ? getCommodity('BLUE_SWIMMING_CRAB').name : getCommodity('BLUE_SWIMMING_CRAB').localName}
-                    </span>
-                    <span className="text-[11px] text-slate-500 italic block font-serif">
-                      {getCommodity('BLUE_SWIMMING_CRAB').scientificName}
-                    </span>
-                    <span className="text-[10px] text-crab-700 font-semibold block mt-0.5">
-                      Ice to prepare: {getCommodity('BLUE_SWIMMING_CRAB').iceMultiplier.toFixed(1)} kg per kg catch
-                    </span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSpecies('OYSTER');
-                    setNotes(getCommodity('OYSTER').defaultNotes);
-                  }}
-                  className={`flex items-center gap-3 p-3 rounded-xl border transition-all text-left ${
-                    species === 'OYSTER'
-                      ? 'border-ocean-500 bg-ocean-50/70 text-ocean-950 ring-2 ring-ocean-500/20 shadow-sm'
-                      : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="text-2xl">{getCommodity('OYSTER').icon}</span>
-                  <div>
-                    <span className="font-extrabold block text-xs">
-                      {lang === 'en' ? getCommodity('OYSTER').name : getCommodity('OYSTER').localName}
-                    </span>
-                    <span className="text-[11px] text-slate-500 italic block font-serif">
-                      {getCommodity('OYSTER').scientificName}
-                    </span>
-                    <span className="text-[10px] text-ocean-700 font-semibold block mt-0.5">
-                      Ice to prepare: {getCommodity('OYSTER').iceMultiplier.toFixed(1)} kg per kg catch
-                    </span>
-                  </div>
-                </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {COMMODITY_LIST.map((commodity) => (
+                  <button
+                    key={commodity.code}
+                    type="button"
+                    onClick={() => {
+                      setSpecies(commodity.code);
+                      setNotes(commodity.defaultNotes);
+                    }}
+                    className={`flex items-center gap-3 p-3 rounded-xl border transition-all text-left ${
+                      species === commodity.code
+                        ? 'border-ocean-500 bg-ocean-50/70 text-ocean-950 ring-2 ring-ocean-500/20 shadow-sm'
+                        : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="text-2xl">{commodity.icon}</span>
+                    <div className="min-w-0">
+                      <span className="font-extrabold block text-xs">
+                        {lang === 'en' ? commodity.name : commodity.localName}
+                        {commodity.demoOnly && (
+                          <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] text-amber-900">
+                            POC DEMO
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-[11px] text-slate-500 italic block font-serif">
+                        {commodity.scientificName}
+                      </span>
+                      <span className="text-[10px] text-ocean-700 font-semibold block mt-0.5">
+                        {commodity.demoOnly ? 'Illustrative ice setting' : 'Ice setting'}:{' '}
+                        {commodity.iceMultiplier.toFixed(1)} kg per kg catch
+                      </span>
+                    </div>
+                  </button>
+                ))}
               </div>
+              {selectedCommodity.demoOnly && (
+                <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-[10px] font-semibold text-amber-900">
+                  Demo profile only: handling ratio and forecast coefficients are illustrative, not validated for operational use.
+                </p>
+              )}
             </div>
 
             {/* Weight Input & Dynamic Ice-Slurry Preview */}
@@ -623,7 +611,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
               />
             </div>
 
-            <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs font-semibold">
+            <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs font-semibold">
               <button
                 onClick={() => setTableSpeciesFilter('ALL')}
                 className={`px-2.5 py-1 rounded-md transition-colors ${
@@ -632,22 +620,17 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
               >
                 {t.filterAll}
               </button>
-              <button
-                onClick={() => setTableSpeciesFilter('BLUE_SWIMMING_CRAB')}
-                className={`px-2.5 py-1 rounded-md transition-colors ${
-                  tableSpeciesFilter === 'BLUE_SWIMMING_CRAB' ? 'bg-white text-crab-800 shadow-sm' : 'text-slate-600'
-                }`}
-              >
-                {t.filterCrabs}
-              </button>
-              <button
-                onClick={() => setTableSpeciesFilter('OYSTER')}
-                className={`px-2.5 py-1 rounded-md transition-colors ${
-                  tableSpeciesFilter === 'OYSTER' ? 'bg-white text-ocean-800 shadow-sm' : 'text-slate-600'
-                }`}
-              >
-                {t.filterOysters}
-              </button>
+              {COMMODITY_LIST.map((commodity) => (
+                <button
+                  key={commodity.code}
+                  onClick={() => setTableSpeciesFilter(commodity.code)}
+                  className={`px-2.5 py-1 rounded-md transition-colors ${
+                    tableSpeciesFilter === commodity.code ? 'bg-white text-ocean-800 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  {commodity.localName}
+                </button>
+              ))}
             </div>
           </div>
         </div>
@@ -678,7 +661,9 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredBatches.slice(0, 15).map((batch) => (
+                filteredBatches.slice(0, 15).map((batch) => {
+                  const commodity = getCommodity(batch.species);
+                  return (
                   <tr key={batch.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-2.5 px-3 font-mono font-bold text-ocean-700 whitespace-nowrap">
                       {batch.batchCode}
@@ -701,7 +686,10 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       <span className="font-semibold text-slate-800">
-                        {batch.species === 'BLUE_SWIMMING_CRAB' ? '🦀 Kasag' : '🦪 Talaba'}
+                        {commodity.icon} {commodity.localName}
+                        {commodity.demoOnly && (
+                          <span className="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[9px] text-amber-900">DEMO</span>
+                        )}
                       </span>
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
@@ -765,7 +753,8 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                       </button>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

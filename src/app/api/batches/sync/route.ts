@@ -4,6 +4,7 @@ import { CatchBatchItem } from '@/lib/types';
 import { requireAuth } from '@/lib/auth';
 import { apiError, serverError } from '@/lib/apiErrors';
 import { isQualityGrade, isSpecies, positiveNumber, validDateString, text } from '@/lib/validation';
+import { getCommodity } from '@/lib/commodities';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,9 +65,9 @@ export async function POST(request: Request) {
           results.push({ batchCode: item.batchCode, status: 'already_synced' });
           continue;
         }
-        const isCrab = item.species === 'BLUE_SWIMMING_CRAB';
+        const commodity = getCommodity(item.species);
         const weight = positiveNumber(item.weightKg)!;
-        const iceSlurryKg = parseFloat((weight * (isCrab ? 1.5 : 1.0)).toFixed(1));
+        const iceSlurryKg = parseFloat((weight * commodity.iceMultiplier).toFixed(1));
         const coldBoxes = Math.ceil(weight / 25);
 
         const created = await prisma.catchBatch.upsert({
@@ -117,7 +118,7 @@ export async function POST(request: Request) {
               actor: `${user.fullName} (${coop.name})`,
               location: coop.landingDock,
               temperatureC: item.temperatureC ?? 2.4,
-              iceCondition: 'Sub-4°C Seawater Slurry',
+              iceCondition: `Seawater ice slurry estimate: ${commodity.iceMultiplier.toFixed(1)} kg per kg catch${commodity.demoOnly ? ' (POC demo only)' : ''}`,
               remarks: 'Offline dock catch successfully synced to SQLite server database.',
               timestamp: item.loggedAt ? new Date(item.loggedAt) : new Date(),
             },
@@ -130,7 +131,7 @@ export async function POST(request: Request) {
             recipientPhone: msme.contactPhone,
             role: 'MSME Processor',
             language: 'EN',
-            messageBody: `AQUATRACE SYNC: Offline batch ${item.batchCode} (${weight}kg ${isCrab ? 'Kasag' : 'Talaba'}) uploaded from ${coop.landingDock}. Ice Slurry: ${iceSlurryKg}kg, Cold Boxes: ${coldBoxes}.`,
+            messageBody: `${commodity.demoOnly ? 'AQUATRACE POC DEMO SYNC' : 'AQUATRACE SYNC'}: Offline batch ${item.batchCode} (${weight}kg ${commodity.localName}) uploaded from ${coop.landingDock}. ${commodity.demoOnly ? 'Illustrative ice estimate only; not operational guidance. ' : ''}Ice estimate: ${iceSlurryKg}kg, Cold Boxes: ${coldBoxes}.`,
             batchCode: item.batchCode,
             sentAt: new Date(),
           },

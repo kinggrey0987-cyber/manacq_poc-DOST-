@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { Municipality } from '@/lib/types';
+import { COMMODITY_LIST } from '@/lib/commodities';
 import { requireAuth } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -22,45 +23,36 @@ export async function GET() {
 
     let totalCrabKg = 0;
     let totalOysterKg = 0;
-    let gradeACrabKg = 0;
-    let gradeBCrabKg = 0;
-    let gradeAOysterKg = 0;
-    let gradeBOysterKg = 0;
+    let gradeAKg = 0;
     let totalVolumeKg = 0;
     let receivedBatchCount = 0;
     let measuredBatchCount = 0;
     let assessedVolumeKg = 0;
     let observedSpoiledKg = 0;
 
-    const municipalTotals: Record<
-      Municipality,
-      {
-        totalCrabKg: number;
-        totalOysterKg: number;
-        totalVolumeKg: number;
-        gradeAKg: number;
-        batchCount: number;
-        measuredBatchCount: number;
-        assessedVolumeKg: number;
-        observedSpoiledKg: number;
-      }
-    > = {
-      'E.B. Magalona': {
-        totalCrabKg: 0, totalOysterKg: 0, totalVolumeKg: 0, gradeAKg: 0, batchCount: 0,
-        measuredBatchCount: 0, assessedVolumeKg: 0, observedSpoiledKg: 0,
-      },
-      'Silay City': {
-        totalCrabKg: 0, totalOysterKg: 0, totalVolumeKg: 0, gradeAKg: 0, batchCount: 0,
-        measuredBatchCount: 0, assessedVolumeKg: 0, observedSpoiledKg: 0,
-      },
-      'Victorias City': {
-        totalCrabKg: 0, totalOysterKg: 0, totalVolumeKg: 0, gradeAKg: 0, batchCount: 0,
-        measuredBatchCount: 0, assessedVolumeKg: 0, observedSpoiledKg: 0,
-      },
-      'Cadiz City': {
-        totalCrabKg: 0, totalOysterKg: 0, totalVolumeKg: 0, gradeAKg: 0, batchCount: 0,
-        measuredBatchCount: 0, assessedVolumeKg: 0, observedSpoiledKg: 0,
-      },
+    const emptyCommodityVolumes = () =>
+      COMMODITY_LIST.map((commodity) => ({
+        code: commodity.code,
+        name: commodity.name,
+        localName: commodity.localName,
+        totalKg: 0,
+      }));
+    const emptyMunicipalTotal = () => ({
+      totalCrabKg: 0,
+      totalOysterKg: 0,
+      totalVolumeKg: 0,
+      gradeAKg: 0,
+      batchCount: 0,
+      measuredBatchCount: 0,
+      assessedVolumeKg: 0,
+      observedSpoiledKg: 0,
+      commodityVolumes: emptyCommodityVolumes(),
+    });
+    const municipalTotals: Record<Municipality, ReturnType<typeof emptyMunicipalTotal>> = {
+      'E.B. Magalona': emptyMunicipalTotal(),
+      'Silay City': emptyMunicipalTotal(),
+      'Victorias City': emptyMunicipalTotal(),
+      'Cadiz City': emptyMunicipalTotal(),
     };
 
     const dailyAssessments: Record<
@@ -79,18 +71,20 @@ export async function GET() {
         municipalityTotal.totalVolumeKg += weightKg;
         municipalityTotal.batchCount += 1;
         if (batch.grade === 'GRADE_A') municipalityTotal.gradeAKg += weightKg;
+        const commodityVolume = municipalityTotal.commodityVolumes.find(
+          (commodity) => commodity.code === batch.species
+        );
+        if (commodityVolume) commodityVolume.totalKg += weightKg;
       }
+
+      if (batch.grade === 'GRADE_A') gradeAKg += weightKg;
 
       if (batch.species === 'BLUE_SWIMMING_CRAB') {
         totalCrabKg += weightKg;
         if (municipalityTotal) municipalityTotal.totalCrabKg += weightKg;
-        if (batch.grade === 'GRADE_A') gradeACrabKg += weightKg;
-        else gradeBCrabKg += weightKg;
-      } else {
+      } else if (batch.species === 'OYSTER') {
         totalOysterKg += weightKg;
         if (municipalityTotal) municipalityTotal.totalOysterKg += weightKg;
-        if (batch.grade === 'GRADE_A') gradeAOysterKg += weightKg;
-        else gradeBOysterKg += weightKg;
       }
 
       const receiptAssessment = batch.traceLogs.find(
@@ -133,8 +127,7 @@ export async function GET() {
       dailyAssessments[assessmentDate].assessedBatchCount += 1;
     });
 
-    const totalGradeAKg = gradeACrabKg + gradeAOysterKg;
-    const gradeAComplianceRate = totalVolumeKg > 0 ? (totalGradeAKg / totalVolumeKg) * 100 : 0;
+    const gradeAComplianceRate = totalVolumeKg > 0 ? (gradeAKg / totalVolumeKg) * 100 : 0;
 
     const municipalDistribution = Object.entries(municipalTotals).map(([municipality, data]) => ({
       municipality: municipality as Municipality,
@@ -144,6 +137,10 @@ export async function GET() {
       volumeSharePct: Number((totalVolumeKg > 0 ? (data.totalVolumeKg / totalVolumeKg) * 100 : 0).toFixed(1)),
       gradeAPct: Number((data.totalVolumeKg > 0 ? (data.gradeAKg / data.totalVolumeKg) * 100 : 0).toFixed(1)),
       batchCount: data.batchCount,
+      commodityVolumes: data.commodityVolumes.map((commodity) => ({
+        ...commodity,
+        totalKg: Number(commodity.totalKg.toFixed(1)),
+      })),
       measuredBatchCount: data.measuredBatchCount,
       assessedVolumeKg: Number(data.assessedVolumeKg.toFixed(1)),
       observedSpoiledKg: Number(data.observedSpoiledKg.toFixed(1)),

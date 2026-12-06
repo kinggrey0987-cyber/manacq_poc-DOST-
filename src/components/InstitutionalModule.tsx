@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { CatchBatchItem, Municipality, SmsLogItem } from '@/lib/types';
+import { CatchBatchItem, Municipality, Species, SmsLogItem } from '@/lib/types';
+import { COMMODITY_LIST, getCommodity } from '@/lib/commodities';
 import { Language, translations } from '@/lib/i18n';
 import {
   ResponsiveContainer,
@@ -70,6 +71,12 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
       volumeSharePct: number;
       gradeAPct: number;
       batchCount: number;
+      commodityVolumes: Array<{
+        code: Species;
+        name: string;
+        localName: string;
+        totalKg: number;
+      }>;
       measuredBatchCount: number;
       assessedVolumeKg: number;
       observedSpoiledKg: number;
@@ -137,7 +144,7 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
 
     const headers = [
       'Batch Code',
-      'Species',
+      'Commodity',
       'Weight (kg)',
       'Grade',
       'Boat ID',
@@ -151,7 +158,7 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
 
     const rows = batches.map((b) => [
       `"${b.batchCode}"`,
-      `"${b.species}"`,
+      `"${getCommodity(b.species).name} (${b.species})"`,
       b.weightKg.toFixed(1),
       `"${b.grade}"`,
       `"${b.boatId}"`,
@@ -485,8 +492,11 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
               <tr>
                 <th className="py-2.5 px-3">Municipality</th>
                 <th className="py-2.5 px-3">Batches</th>
-                <th className="py-2.5 px-3">Crabs (kg)</th>
-                <th className="py-2.5 px-3">Oysters (kg)</th>
+                {COMMODITY_LIST.map((commodity) => (
+                  <th key={commodity.code} className="py-2.5 px-3">
+                    {commodity.name} {commodity.demoOnly ? '(POC demo, kg)' : '(kg)'}
+                  </th>
+                ))}
                 <th className="py-2.5 px-3">Total Landed (kg)</th>
                 <th className="py-2.5 px-3">Corridor Share</th>
                 <th className="py-2.5 px-3">Grade A Pass</th>
@@ -500,8 +510,11 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
                 <tr key={muni.municipality} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-2.5 px-3 font-bold text-slate-800">{muni.municipality}</td>
                   <td className="py-2.5 px-3 text-slate-600 font-mono">{muni.batchCount}</td>
-                  <td className="py-2.5 px-3 text-crab-700 font-semibold">{muni.totalCrabKg} kg</td>
-                  <td className="py-2.5 px-3 text-ocean-700 font-semibold">{muni.totalOysterKg} kg</td>
+                  {muni.commodityVolumes.map((commodity) => (
+                    <td key={commodity.code} className="py-2.5 px-3 text-slate-700 font-semibold">
+                      {commodity.totalKg.toFixed(1)} kg
+                    </td>
+                  ))}
                   <td className="py-2.5 px-3 font-extrabold text-slate-900">{muni.totalVolumeKg} kg</td>
                   <td className="py-2.5 px-3">
                     <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-[10px]">

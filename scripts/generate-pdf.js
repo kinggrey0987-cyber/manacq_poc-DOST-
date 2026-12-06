@@ -65,7 +65,7 @@ doc.font('Helvetica-Bold').text('Target Corridor:', 55, 136);
 doc.font('Helvetica').text('Northern Negros Coastal Corridor (E.B. Magalona, Silay, Victorias, Cadiz)', 155, 136);
 
 doc.font('Helvetica-Bold').text('Target Commodities:', 55, 150);
-doc.font('Helvetica').text('Blue Swimming Crab (Portunus pelagicus) & Oyster (Crassostrea iredalei)', 155, 150);
+doc.font('Helvetica').text('Crab & Oyster, with POC demo examples: Milkfish, Tilapia, Shrimp/Prawn', 155, 150);
 
 // Section 1: Executive Architectural Design
 let curY = drawSectionHeading('1. Executive Architecture & Layered System Design', 184);
@@ -162,8 +162,8 @@ const params = [
   { symbol: 'WMA_catch', name: '7-Day Weighted Moving Average', val: 'Weights: [0.05, 0.05, 0.10, 0.10, 0.20, 0.25, 0.25]', notes: 'Weights recent 3 days heavily to reflect instantaneous fleet catch trends.' },
   { symbol: 'Ti', name: 'Tidal Range Index', val: '0.85 (Neap) | 1.00 (Moderate) | 1.22 (Spring)', notes: 'Spring tide creates maximum water exchange in Guimaras Strait and Visayan Sea.' },
   { symbol: 'Lp', name: 'Lunar Phase Coefficient', val: '1.18 (Full/New Moon) | 0.95 (Quarter Moon)', notes: 'Full and New moon phases trigger nocturnal foraging and molting cycles in crabs.' },
-  { symbol: 'Ws', name: 'PAGASA Weather Severity', val: '1.05 (Calm/Fair) | 0.80 (Amihan) | 0.00 (Gale)', notes: 'Ws = 0.00 overrides all calculations, halts yield to 0 kg, and logs SMS broadcasts.' },
-  { symbol: 'alpha, beta, gamma', name: 'Commodity Calibration Weights', val: 'Crabs: [1.0, 1.05, 1.0] | Oysters: [1.0, 0.92, 1.0]', notes: 'Calibrated from empirical DOST-PCAARRD field trials in Western Visayas.' },
+  { symbol: 'Ws', name: 'PAGASA Weather Severity', val: '1.05 (Calm/Fair) | 0.80 (Amihan) | 0.00 (Gale)', notes: 'Ws = 0.00 halts forecast yield and adds a simulated alert to the outbox.' },
+  { symbol: 'alpha, beta, gamma', name: 'Commodity Settings', val: 'Crab: [1.0, 1.05, 1.0] | Oyster: [1.0, 0.92, 1.0] | POC demos: [1.0, 1.0, 1.0]', notes: 'Milkfish, tilapia, and shrimp settings are illustrative, not field-validated.' },
 ];
 
 doc.rect(45, p2Y, 522, 16).fill('#0f172a');
@@ -191,9 +191,9 @@ p2Y += 16;
 
 doc.rect(45, p2Y, 522, 54).fillAndStroke(C_LIGHT, C_BORDER);
 doc.fillColor(C_DARK).font('Helvetica').fontSize(8);
-doc.text('• Required Ice Slurry (kg) = Projected Catch (kg) * 1.5 (for Crabs) or * 1.0 (for Oysters)', 55, p2Y + 8);
+doc.text('• Ice slurry = catch * 1.5 (Crab), * 1.0 (Oyster), or illustrative * 1.0 (POC demos)', 55, p2Y + 8);
 doc.text('• Standard 50L Insulated Cold Boxes Needed = ceil( Projected Catch (kg) / 25 )', 55, p2Y + 22);
-doc.text('• MSME Dispatch Lead-Time Alert = Automatically triggered to processors 4-8 hrs prior to landing when projected yield >= 150 kg', 55, p2Y + 36);
+doc.text('• Dispatch threshold >= 150 kg logs a simulated alert; no SMS carrier transmission occurs', 55, p2Y + 36);
 
 p2Y += 66;
 
@@ -262,7 +262,7 @@ const tests = [
   { test: 'POST /api/batches/sync', criteria: 'Flushes 2 offline catches, duplicate check', res: '2/2 synced idempotently without duplicate records', status: 'PASS' },
   { test: 'PATCH /api/batches/:id/status', criteria: 'Advances LANDED -> PRE_CHILLED -> RECEIVED', res: 'All 4 cold-chain stages transitioned with audit logs', status: 'PASS' },
   { test: 'GET /api/forecast', criteria: 'DOST Form No. 2B WMA & environmental model', res: '423.6 kg projected, 635.5 kg slurry, 18 boxes', status: 'PASS' },
-  { test: 'PAGASA Gale Override', criteria: 'Sets Ws=0.00, halts yield to 0.0 kg', res: 'Projections halted, emergency SMS broadcast logged', status: 'PASS' },
+  { test: 'PAGASA Gale Override', criteria: 'Sets Ws=0.00, halts yield to 0.0 kg', res: 'Projections halted, simulated outbox alert logged', status: 'PASS' },
   { test: 'GET /api/sms', criteria: 'Searchable outbox with role & language filters', res: '20 SMS records retrieved, Hiligaynon filter verified', status: 'PASS' },
   { test: 'GET /api/analytics/spoilage', criteria: 'Aggregates only reported plant receipt assessments', res: 'Unassessed historical batches excluded; no baseline or savings inferred', status: 'ADDED' },
 ];

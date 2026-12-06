@@ -92,7 +92,7 @@ y = drawStepCard(
   y,
   'Show 3 • Top-Right Online / Offline Toggle',
   'Zero-Internet Dock Logging & Automatic Sync',
-  'Click Online to enter Offline mode. Log a 75 kg Oyster catch and show the Pending Sync badge and working QR label. Click Offline to go back Online and point at the green auto-sync confirmation banner.',
+  'Click Online to enter Offline mode. Log a 75 kg Milkfish POC demo catch, point out that its handling estimate is illustrative, and show the Pending Sync badge and QR label. Click Offline to go back Online and point at the green auto-sync confirmation banner.',
   '"Coastal ports lose cell signal often. AquaTrace stores catches safely on the device with a valid QR code, then uploads everything automatically once signal returns."',
   GREEN
 );

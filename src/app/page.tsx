@@ -15,6 +15,7 @@ import {
   syncPendingCatches,
   getPendingCatches,
 } from '@/lib/offlineDb';
+import { getCommodity } from '@/lib/commodities';
 
 export default function HomePage() {
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
@@ -150,15 +151,16 @@ export default function HomePage() {
     const randomSeq = Math.floor(100 + Math.random() * 900);
     const batchCode = `AQ-${dateStr.replace(/-/g, '').slice(2)}-${codePrefix}-${randomSeq}`;
 
-    const isCrab = data.species === 'BLUE_SWIMMING_CRAB';
+    const species = data.species || 'BLUE_SWIMMING_CRAB';
+    const commodity = getCommodity(species);
     const weight = data.weightKg || 40.0;
-    const iceSlurryKg = parseFloat((weight * (isCrab ? 1.5 : 1.0)).toFixed(1));
+    const iceSlurryKg = parseFloat((weight * commodity.iceMultiplier).toFixed(1));
     const coldBoxes = Math.ceil(weight / 25);
 
     const offlineItem: CatchBatchItem = {
       id: `offline-${Date.now()}-${randomSeq}`,
       batchCode,
-      species: data.species || 'BLUE_SWIMMING_CRAB',
+      species,
       weightKg: weight,
       grade: data.grade || 'GRADE_A',
       boatId: data.boatId || 'F/B Municipal Co-op',

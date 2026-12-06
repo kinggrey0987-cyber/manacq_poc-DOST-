@@ -12,7 +12,7 @@ export interface SessionUser {
   msme?: ProcessingMsmeItem | null;
 }
 
-export type Species = 'BLUE_SWIMMING_CRAB' | 'OYSTER';
+export type Species = 'BLUE_SWIMMING_CRAB' | 'OYSTER' | 'MILKFISH' | 'TILAPIA' | 'SHRIMP';
 
 export type QualityGrade = 'GRADE_A' | 'GRADE_B';
 
@@ -113,6 +113,7 @@ export interface ForecastResult {
   alpha: number;
   beta: number;
   gamma: number;
+  demoOnlyProfile: boolean;
   predictedYieldKg: number;
   actualYieldKg?: number;
   requiredIceSlurryKg: number;

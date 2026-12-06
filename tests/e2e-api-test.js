@@ -50,6 +50,13 @@ async function testSuite() {
     { headers: { Cookie: coopMag.cookie } }
   );
   assert.strictEqual(ownForecastRes.status, 200);
+  const milkfishForecastRes = await fetch(
+    `${BASE_URL}/api/forecast?species=MILKFISH&municipality=${encodeURIComponent('E.B. Magalona')}`,
+    { headers: { Cookie: coopMag.cookie } }
+  );
+  assert.strictEqual(milkfishForecastRes.status, 200);
+  const milkfishForecast = await milkfishForecastRes.json();
+  assert(milkfishForecast.data.demoProfilesIncluded.includes('Milkfish'));
   const otherForecastRes = await fetch(
     `${BASE_URL}/api/forecast?species=BLUE_SWIMMING_CRAB&municipality=${encodeURIComponent('Cadiz City')}`,
     { headers: { Cookie: coopMag.cookie } }
@@ -82,6 +89,22 @@ async function testSuite() {
   assert.strictEqual(createdBatch.coldBoxes, 3);
   assert.strictEqual(createdBatch.harvestDate, realToday);
   assert(Number.isFinite(Date.parse(createdBatch.loggedAt)), 'Catch record should include its logged date and time');
+
+  const demoCatchRes = await fetch(`${BASE_URL}/api/batches`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: coopMag.cookie },
+    body: JSON.stringify({
+      species: 'MILKFISH',
+      weightKg: 20,
+      grade: 'GRADE_A',
+      boatId: 'F/B Demo Bangus',
+      harvestDate: realToday,
+    }),
+  });
+  assert.strictEqual(demoCatchRes.status, 201);
+  const demoCatch = (await demoCatchRes.json()).data;
+  assert.strictEqual(demoCatch.iceSlurryKg, 20);
+  assert(demoCatch.notes.includes('POC DEMO'));
 
   // Offline Sync (2 batches + idempotent duplicate test)
   const offlineCatches = [
@@ -317,6 +340,9 @@ async function testSuite() {
   assert(spData.observedSpoilageRatePct >= 0);
   assert.strictEqual(spData.aquaTraceRatePct, undefined);
   assert.strictEqual(spData.municipalDistribution.length, 4);
+  const magalonaData = spData.municipalDistribution.find((entry) => entry.municipality === 'E.B. Magalona');
+  const milkfishVolume = magalonaData.commodityVolumes.find((entry) => entry.code === 'MILKFISH');
+  assert(milkfishVolume.totalKg >= 20, 'Analytics should include Milkfish catch volume');
 
   const smsRes = await fetch(`${BASE_URL}/api/sms?language=HIL`, {
     headers: { Cookie: bfar.cookie },

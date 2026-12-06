@@ -1,26 +1,5 @@
 import { Species, Municipality, ForecastResult } from './types';
-
-export interface CommodityWeights {
-  alpha: number;
-  beta: number;
-  gamma: number;
-  iceMultiplier: number;
-}
-
-export const COMMODITY_CONFIG: Record<Species, CommodityWeights> = {
-  BLUE_SWIMMING_CRAB: {
-    alpha: 1.0,
-    beta: 1.05,
-    gamma: 1.0,
-    iceMultiplier: 1.5, // 1.5x weight for crab slurry
-  },
-  OYSTER: {
-    alpha: 1.0,
-    beta: 0.92,
-    gamma: 1.0,
-    iceMultiplier: 1.0, // 1.0x weight for oyster cooling
-  },
-};
+import { getCommodity } from './commodities';
 
 // 7-day WMA weights summing to 1.0, weighted toward most recent 3 days
 export const WMA_WEIGHTS_7DAYS = [0.05, 0.05, 0.10, 0.10, 0.20, 0.25, 0.25];
@@ -69,7 +48,8 @@ export function computeHarvestForecast(params: ComputeForecastParams): ForecastR
     isGaleWarningOverride = false,
   } = params;
 
-  const config = COMMODITY_CONFIG[species];
+  const commodity = getCommodity(species);
+  const config = commodity.forecastWeights;
   const wmaCatch = calculateWMA(historical7DayDailyCatches);
 
   // Weather severity: if gale warning override is active, W_s becomes 0.00
@@ -93,7 +73,7 @@ export function computeHarvestForecast(params: ComputeForecastParams): ForecastR
 
   // Ice-Slurry & Cold-Box calculations
   const requiredIceSlurryKg = parseFloat(
-    (predictedYieldKg * config.iceMultiplier).toFixed(1)
+    (predictedYieldKg * commodity.iceMultiplier).toFixed(1)
   );
 
   // 50L Insulated Cold Boxes: ceil(Projected / 25 kg)
@@ -106,9 +86,12 @@ export function computeHarvestForecast(params: ComputeForecastParams): ForecastR
   if (isGale) {
     notes = 'HALTED: PAGASA Gale/Storm Warning Override active. Ws = 0.00. Small seacraft travel prohibited.';
   } else if (dispatchAlertTriggered) {
-    notes = `HIGH VOLUME: Projected harvest exceeds 150kg (${predictedYieldKg}kg). Automated 4-8hr MSME dispatch alert generated.`;
+    notes = `HIGH VOLUME: Projected harvest exceeds 150kg (${predictedYieldKg}kg). Simulated MSME dispatch alert logged.`;
   } else {
     notes = `Standard operational conditions (${tideType}, ${lunarPhase}). Normal cold-chain staging.`;
+  }
+  if (commodity.demoOnly) {
+    notes = `POC DEMO PROFILE: Forecast and ice settings are illustrative, not approved operational guidance. ${notes}`;
   }
 
   return {
@@ -126,6 +109,7 @@ export function computeHarvestForecast(params: ComputeForecastParams): ForecastR
     alpha: config.alpha,
     beta: config.beta,
     gamma: config.gamma,
+    demoOnlyProfile: commodity.demoOnly,
     predictedYieldKg,
     requiredIceSlurryKg,
     coldBoxes50LNeeded,

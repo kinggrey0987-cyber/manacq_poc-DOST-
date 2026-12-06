@@ -95,6 +95,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
     simulationPreset: string;
     isGaleWarningOverride: boolean;
     iceMultiplierLabel?: string;
+    demoProfilesIncluded?: string[];
     liveTelemetry?: {
       source: string;
       tidalRangeM: number;
@@ -450,7 +451,9 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
             <span className="text-sm font-bold text-sky-700">kg slurry</span>
           </div>
           <p className="text-[11px] text-slate-500 mt-2">
-            Crab: 1.5 kg ice per kg • Oyster: 1 kg ice per kg • Keep below 4°C
+            {COMMODITY_LIST.map((commodity) =>
+              `${commodity.localName}: ${commodity.iceMultiplier.toFixed(1)} kg/kg${commodity.demoOnly ? ' (demo)' : ''}`
+            ).join(' • ')}
           </p>
         </div>
 
@@ -492,6 +495,12 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                 The outlook uses recent catch records together with tide, moon, and weather conditions. Technical DOST Form 2B values are kept here for transparency, while the main dashboard shows the actions users need to take.
               </p>
             </details>
+            {!!forecastData?.demoProfilesIncluded?.length && (
+              <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] font-semibold text-amber-900">
+                POC demo forecast settings included for {forecastData.demoProfilesIncluded.join(', ')}.
+                These example coefficients and ice ratios are illustrative, not validated operational guidance.
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -743,7 +752,10 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                 >
                   <p className="font-mono text-[11px]">{b.batchCode}</p>
                   <p className="text-[10px] text-slate-500">
-                    {b.species === 'BLUE_SWIMMING_CRAB' ? '🦀 Kasag' : '🦪 Talaba'} • {b.weightKg}kg •{' '}
+                    {getCommodity(b.species).icon} {getCommodity(b.species).localName}
+                    {getCommodity(b.species).demoOnly && (
+                      <span className="ml-1 rounded bg-amber-100 px-1 text-[9px] font-bold text-amber-900">DEMO</span>
+                    )}{' '}• {b.weightKg}kg •{' '}
                     <span className="font-semibold text-slate-700">{b.status}</span>
                   </p>
                 </button>
@@ -768,12 +780,21 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                 </span>
               </div>
 
+              {getCommodity(activeBatch.species).demoOnly && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-[10px] font-semibold text-amber-900">
+                  POC demo product. Handling and forecast settings are illustrative, not validated for operational use.
+                </p>
+              )}
+
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <div>
                   <span className="text-slate-400 block">Commodity & Grade</span>
                   <strong className="text-slate-800">
-                    {activeBatch.species === 'BLUE_SWIMMING_CRAB' ? 'Blue Swimming Crab' : 'Oyster'}
+                    {getCommodity(activeBatch.species).name}
                   </strong>
+                  {getCommodity(activeBatch.species).demoOnly && (
+                    <p className="mt-1 text-[10px] font-semibold text-amber-800">POC DEMO PRODUCT</p>
+                  )}
                   <p className="text-slate-500 text-[10px]">{activeBatch.grade}</p>
                 </div>
                 <div>
@@ -1078,6 +1099,9 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap text-slate-700">
                         {getCommodity(batch.species).name}
+                        {getCommodity(batch.species).demoOnly && (
+                          <span className="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-900">DEMO</span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-slate-800">
                         {batch.weightKg.toFixed(1)} kg
@@ -1179,6 +1203,11 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                   <p className="text-xs text-slate-500 mt-1">
                     {getCommodity(viewingReceivedBatch.species).name} · {viewingReceivedBatch.weightKg.toFixed(1)} kg
                   </p>
+                  {getCommodity(viewingReceivedBatch.species).demoOnly && (
+                    <p className="mt-1 text-[10px] font-semibold text-amber-800">
+                      POC demo product — handling and forecast settings are illustrative, not validated for operational use.
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"

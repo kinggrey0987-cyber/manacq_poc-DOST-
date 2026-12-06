@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
 import { apiError, serverError } from '@/lib/apiErrors';
 import { isQualityGrade, isSpecies, parseLimit, positiveNumber, validDateString, text } from '@/lib/validation';
+import { getCommodity } from '@/lib/commodities';
 
 export const dynamic = 'force-dynamic';
 
@@ -105,13 +106,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const isCrab = species === 'BLUE_SWIMMING_CRAB';
+    const commodity = getCommodity(species);
     const dateStr = harvestDate || new Date().toISOString().split('T')[0];
     const codePrefix = coop.code.replace('COOP-', '');
     const randomSeq = Math.floor(100 + Math.random() * 900);
     const batchCode = `AQ-${dateStr.replace(/-/g, '').slice(2)}-${codePrefix}-${randomSeq}`;
 
-    const iceSlurryKg = parseFloat((weight * (isCrab ? 1.5 : 1.0)).toFixed(1));
+    const iceSlurryKg = parseFloat((weight * commodity.iceMultiplier).toFixed(1));
     const coldBoxes = Math.ceil(weight / 25);
 
     const newBatch = await prisma.catchBatch.create({
@@ -128,7 +129,7 @@ export async function POST(request: Request) {
         iceSlurryKg,
         coldBoxes,
         temperatureC: 2.4,
-        notes: notes || `Direct dock intake at ${coop.landingDock}`,
+        notes: text(notes, 500) || commodity.defaultNotes || `Direct dock intake at ${coop.landingDock}`,
         harvestDate: dateStr,
         loggedAt: new Date(),
         syncedFromOffline: false,
@@ -143,20 +144,19 @@ export async function POST(request: Request) {
         actor: `${user.fullName} (${coop.name})`,
         location: coop.landingDock,
         temperatureC: 4.2,
-        iceCondition: 'Sub-4°C Seawater Ice Slurry (1:1.5 ratio)',
+        iceCondition: `Seawater ice slurry estimate: ${commodity.iceMultiplier.toFixed(1)} kg per kg catch${commodity.demoOnly ? ' (POC demo only)' : ''}`,
         remarks: `Batch landed and weighed at ${weight}kg. Inspected: ${grade}.`,
         timestamp: new Date(),
       },
     });
 
-    const localName = isCrab ? 'Kasag' : 'Talaba';
     await prisma.smsNotificationLog.create({
       data: {
         recipientName: `${msme.name} (Logistics Desk)`,
         recipientPhone: msme.contactPhone,
         role: 'MSME Processor',
         language: 'EN',
-        messageBody: `AQUATRACE INTAKE: New batch ${batchCode} (${weight}kg ${localName}, ${grade}) landed at ${coop.landingDock}. Required Ice Slurry: ${iceSlurryKg}kg, Cold Boxes: ${coldBoxes}x 50L.`,
+        messageBody: `${commodity.demoOnly ? 'AQUATRACE POC DEMO INTAKE' : 'AQUATRACE INTAKE'}: New batch ${batchCode} (${weight}kg ${commodity.localName}, ${grade}) landed at ${coop.landingDock}. ${commodity.demoOnly ? 'Illustrative ice estimate only; not operational guidance. ' : ''}Ice estimate: ${iceSlurryKg}kg, Cold Boxes: ${coldBoxes}x 50L.`,
         batchCode,
         sentAt: new Date(),
       },

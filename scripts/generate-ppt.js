@@ -170,7 +170,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
       { text: 'Target Corridor: ', options: { bold: true, color: '7DD3FC' } },
       { text: 'Northern Negros Occidental (E.B. Magalona, Silay City, Victorias City, Cadiz City)\n', options: { color: WHITE } },
       { text: 'Target Commodities: ', options: { bold: true, color: '7DD3FC' } },
-      { text: 'Blue Swimming Crabs (Portunus pelagicus / Kasag) & Oysters (Crassostrea iredalei / Talaba)', options: { color: WHITE } },
+      { text: 'Blue Swimming Crab & Oyster, plus POC demo examples: Milkfish, Tilapia, and Shrimp/Prawn', options: { color: WHITE } },
     ],
     {
       x: 1.05,
@@ -182,7 +182,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
       fontFace: 'Calibri',
     }
   );
-  s.addNotes('Introduce AquaTrace as a DOST-aligned Proof of Concept solving post-harvest spoilage and traceability gaps in Northern Negros Occidental.');
+  s.addNotes('Introduce AquaTrace as a DOST-aligned Proof of Concept. Milkfish, tilapia, and shrimp are presentation examples with illustrative, unvalidated settings.');
 }
 
 // ==================== SLIDE 2: PROBLEM STATEMENT ====================
@@ -291,7 +291,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
   );
 
   addFooter(s, 3);
-  s.addNotes('Explain the 4 Northern Negros municipalities and why Crabs (1.5x ice) and Oysters (1.0x ice) have different calibration weights.');
+  s.addNotes('Explain the crab and oyster example settings. Milkfish, tilapia, and shrimp profiles are POC-only and their settings are illustrative, not validated.');
 }
 
 // ==================== SLIDE 4: DOST FORM 2B MATHEMATICAL MODEL ====================
@@ -339,7 +339,8 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
     ['Ti', 'Tidal Range Index', '0.85 (Neap Tide)  •  1.00 (Moderate)  •  1.22 (Spring Tide)'],
     ['Lp', 'Lunar Phase Coefficient', '1.18 (Full / New Moon peak crab movement)  •  0.95 (Quarter Moon)'],
     ['Ws', 'PAGASA Weather Severity', '1.05 (Calm)  •  0.80 (Moderate Amihan)  •  0.00 (Gale Override → 0 kg)'],
-    ['Cold-Chain Sizing', 'Ice Slurry, 50L Boxes & Alerts', 'Ice = Catch × 1.5 (Crab) or 1.0 (Oyster)  |  Boxes = ceil(kg / 25)  |  Alert ≥ 150 kg'],
+    ['Cold-Chain Sizing', 'Ice Slurry, 50L Boxes & Alerts', 'Ice = Catch × 1.5 (Crab), 1.0 (Oyster/demo examples)  |  Boxes = ceil(kg / 25)  |  Simulated alert ≥ 150 kg'],
+    ['POC Demo Profiles', 'Milkfish, Tilapia & Shrimp/Prawn', 'Forecast coefficients and 1.0× ice settings are illustrative placeholders, not validated operational guidance.'],
   ];
 
   s.addTable(formulaRows, {
@@ -351,7 +352,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
     border: { pt: 1, color: BORDER },
     fill: { color: WHITE },
     valign: 'middle',
-    rowH: [0.42, 0.56, 0.56, 0.56, 0.56, 0.62],
+    rowH: [0.42, 0.56, 0.56, 0.56, 0.56, 0.62, 0.62],
   });
 
   addFooter(s, 4);
@@ -393,7 +394,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
     3.3,
     RED,
     'BFAR / MAO Storm Authority',
-    '• Only BFAR Regulators can trigger PAGASA Gale Warning (Ws = 0.00).\n\n• Prevents false-positive fishing halts from automated weather glitches.\n\n• Immediately halts MSME & Co-op forecasts to 0 kg and sends SMS alerts.'
+    '• Only BFAR Regulators can trigger PAGASA Gale Warning (Ws = 0.00).\n\n• Prevents false-positive fishing halts from automated weather glitches.\n\n• Immediately halts MSME & Co-op forecasts to 0 kg and records a simulated alert in the outbox.'
   );
 
   s.addShape(pptx.ShapeType.rect, {
@@ -528,7 +529,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
     2.45,
     GREEN,
     '2. Bilingual English / Hiligaynon Interface',
-    '• Instant EN | HIL toggle in the top bar translates forms, table headers, status badges (Naka-dungka → Ginpabugnaw → Ginalulan → Nabaton), and automated SMS alerts.'
+    '• Instant EN | HIL toggle in the top bar translates forms, table headers, status badges (Naka-dungka → Ginpabugnaw → Ginalulan → Nabaton), and simulated SMS alert records.'
   );
 
   addCard(
@@ -550,7 +551,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
     2.6,
     RED,
     '4. 4-Stage Custody & >4.0°C Thermal Breach Alerts',
-    '• Tracks LANDED → PRE_CHILLED → IN_TRANSIT → RECEIVED.\n• If a chilled batch exceeds 4.0°C, AquaTrace flags a red BREACH >4°C alert and logs an automatic SPOILAGE RISK SMS.'
+    '• Tracks LANDED → PRE_CHILLED → IN_TRANSIT → RECEIVED.\n• If a chilled batch exceeds 4.0°C, AquaTrace flags a red BREACH >4°C alert and logs a simulated SPOILAGE RISK alert.'
   );
 
   addFooter(s, 7);
@@ -625,7 +626,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
     [
       { text: '1. Unauthenticated Blocking (401): Protected endpoints reject requests without a signed session cookie.\n', options: { breakLine: true } },
       { text: '2. Cooperative Isolation (403): E.B. Magalona officer logs & views own-port forecasts, blocked from Cadiz/MSME/BFAR.\n', options: { breakLine: true } },
-      { text: '3. MSME Cross-Plant Guard (403): Cadiz MSME blocked from modifying Negros Blue Crab batches; >4°C thermal breach triggers SMS.\n', options: { breakLine: true } },
+      { text: '3. MSME Cross-Plant Guard (403): Cadiz MSME blocked from modifying Negros Blue Crab batches; >4°C thermal breach creates a simulated outbox alert.\n', options: { breakLine: true } },
       { text: '4. BFAR Authority & Live Open-Meteo: Gale Warning immediately drops MSME & Co-op forecasts to 0.0 kg; Live Marine mode verified.\n', options: { breakLine: true } },
       { text: '5. Dynamic Date & PWA Assets: Today-anchored forward 7-day schedules, manifest.json, sw.js, and icons all return HTTP 200.', options: { breakLine: true } },
     ]
@@ -666,7 +667,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
     [
       { text: '• Hardware & Telecom Integration: Connect Semaphore/Twilio SMS gateway and low-cost ESP32 temperature probes inside 50L insulated boxes.\n\n', options: { breakLine: true } },
       { text: '• NAMRIA Harbor Calibration: Import annual Philippine Tide & Current Tables for sub-meter port precision.\n\n', options: { breakLine: true } },
-      { text: '• Multi-Commodity Expansion: Extend calibration weights to Bangus, Prawns, and Squid across Western Visayas.', options: { breakLine: true } },
+      { text: '• Multi-Commodity Readiness: Validate and calibrate the Milkfish, Tilapia, and Shrimp demo profiles with domain experts before operational use.', options: { breakLine: true } },
     ]
   );
 

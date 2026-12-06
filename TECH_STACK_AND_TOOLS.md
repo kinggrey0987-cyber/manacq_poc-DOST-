@@ -8,7 +8,8 @@
 - **Project Title:** AquaTrace: A Web-Based Harvest Forecasting and Cold Chain Traceability System for High-Value Marine Products in Negros Occidental
 - **Proponent:** **Rieny P. Hulleza** (BSIS-4A, Carlos Hilado Memorial State University - Talisay Campus)
 - **Target Geographic Corridor:** Northern Negros Occidental Coastal Corridor (E.B. Magalona, Silay City, Victorias City, Cadiz City)
-- **Target Marine Commodities:** Blue Swimming Crab (*Portunus pelagicus*) & Oyster (*Crassostrea iredalei*)
+- **Target Marine Commodities:** Blue Swimming Crab (*Portunus pelagicus*) and Oyster (*Crassostrea iredalei*), with illustrative POC demos for Milkfish (*Chanos chanos*), Tilapia (*Oreochromis* spp.), and Shrimp/Prawn (*Penaeus* spp.)
+- **Demo Profile Notice:** Settings for milkfish, tilapia, and shrimp are presentation placeholders, not validated operational guidance.
 - **Aligned Programs:**
   - DOST-PCAARRD (Aquaculture & Marine Products)
   - DOST-PCIEERD (Food Processing Technologies & AI/ICT Solutions for MSMEs)
@@ -54,9 +55,10 @@ $$\hat{Y} = \alpha \cdot (\text{WMA}_{\text{catch}}) \cdot \beta \cdot (T_i \cdo
 - **Calibration Multipliers:**
   - Crabs: $\alpha = 1.0, \beta = 1.05, \gamma = 1.0$ (Ice Slurry: $1.5\times$ catch weight).
   - Oysters: $\alpha = 1.0, \beta = 0.92, \gamma = 1.0$ (Ice Slurry: $1.0\times$ catch weight).
+  - POC demo products: $\alpha = \beta = \gamma = 1.0$ and illustrative ice slurry at $1.0\times$ catch weight; not validated for operations.
 - **Cold-Chain Readiness:**
   - 50L Cold Storage Boxes: $\lceil \text{Catch (kg)} / 25 \rceil$.
-  - Dispatch Lead-Time Alert: Automatically alerts MSMEs 4–8 hours prior to landing when projected harvest $\ge 150$ kg.
+  - Dispatch Lead-Time Alert: Logs a simulated SMS/outbox alert when projected harvest $\ge 150$ kg; messages are not transmitted through an SMS carrier.
 
 ---
 

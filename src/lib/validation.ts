@@ -1,6 +1,7 @@
 import { BatchStatus, Municipality, QualityGrade, Species } from './types';
+import { COMMODITY_LIST } from './commodities';
 
-export const SPECIES: Species[] = ['BLUE_SWIMMING_CRAB', 'OYSTER'];
+export const SPECIES: Species[] = COMMODITY_LIST.map((commodity) => commodity.code);
 export const GRADES: QualityGrade[] = ['GRADE_A', 'GRADE_B'];
 export const STATUSES: BatchStatus[] = ['LANDED', 'PRE_CHILLED', 'IN_TRANSIT', 'RECEIVED'];
 export const MUNICIPALITY_VALUES: Municipality[] = [
