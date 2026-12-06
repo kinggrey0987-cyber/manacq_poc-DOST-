@@ -80,6 +80,8 @@ export interface TraceLogItem {
   temperatureC: number;
   iceCondition: string;
   remarks: string;
+  spoiledKg?: number | null;
+  spoilageReason?: string | null;
   timestamp: string;
 }
 

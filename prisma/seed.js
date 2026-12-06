@@ -133,12 +133,6 @@ async function main() {
     data: [
       { key: 'simulation_preset', value: 'NORMAL_AMIHAN' },
       { key: 'gale_warning_override', value: 'false' },
-      { key: 'baseline_informal_spoilage_rate', value: '0.32' },
-      { key: 'aquatrace_target_spoilage_rate', value: '0.08' },
-      { key: 'blue_crab_farmgate_price_a', value: '550' },
-      { key: 'blue_crab_farmgate_price_b', value: '380' },
-      { key: 'oyster_farmgate_price_a', value: '180' },
-      { key: 'oyster_farmgate_price_b', value: '120' },
       { key: 'msme_dispatch_threshold_kg', value: '150' },
     ],
   });

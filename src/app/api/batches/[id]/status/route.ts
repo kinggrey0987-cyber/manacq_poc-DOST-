@@ -25,6 +25,8 @@ export async function PATCH(
       temperatureC,
       iceCondition,
       remarks,
+      spoiledKg,
+      spoilageReason,
     } = body;
 
     const existing = await prisma.catchBatch.findUnique({
@@ -56,6 +58,19 @@ export async function PATCH(
     const targetStatus = status || existing.status;
     if (!isAllowedStatusTransition(existing.status as any, targetStatus as any)) return apiError(`Invalid status transition from ${existing.status} to ${targetStatus}.`, 409, 'INVALID_TRANSITION');
 
+    let receiptAssessment: { spoiledKg: number; reason: string } | null = null;
+    if (targetStatus === 'RECEIVED') {
+      const spoiledKgValue = finiteNumber(spoiledKg);
+      const reason = text(spoilageReason, 300);
+      if (spoiledKgValue === null || spoiledKgValue < 0 || spoiledKgValue > existing.weightKg) {
+        return apiError('Enter a spoiled or rejected weight between 0 and the landed batch weight.', 400, 'INVALID_LOSS_ASSESSMENT');
+      }
+      if (!reason) {
+        return apiError('A receipt inspection note is required, including when no spoilage is observed.', 400, 'MISSING_LOSS_REASON');
+      }
+      receiptAssessment = { spoiledKg: spoiledKgValue, reason };
+    }
+
     const isColdStage =
       targetStatus === 'PRE_CHILLED' ||
       targetStatus === 'IN_TRANSIT' ||
@@ -67,61 +82,74 @@ export async function PATCH(
       ? `${baseRemarks} [THERMAL BREACH ALERT: ${tempNum.toFixed(1)}°C exceeds 4.0°C cold-chain threshold]`
       : baseRemarks;
 
-    await prisma.catchBatch.update({
-      where: { id },
-      data: {
-        status: targetStatus,
-        temperatureC: tempNum,
-        updatedAt: new Date(),
-      },
-    });
-
-    const newLog = await prisma.traceabilityLog.create({
-      data: {
-        catchBatchId: id,
-        stage: targetStatus,
-        actor: `${user.fullName} (${existing.msme.name})`,
-        location:
-          text(location, 160) ||
-          (targetStatus === 'RECEIVED' ? existing.msme.name : existing.cooperative.landingDock),
-        temperatureC: tempNum,
-        iceCondition: isThermalBreach
-          ? `${text(iceCondition, 160) || 'Ice Check'} (THERMAL BREACH >4°C)`
-          : text(iceCondition, 160) || 'Cold Chain Slurry Verified',
-        remarks: finalRemarks,
-        timestamp: new Date(),
-      },
-    });
-
-    if (isThermalBreach) {
-      await prisma.smsNotificationLog.create({
+    const transitionTime = new Date();
+    const newLog = await prisma.$transaction(async (tx) => {
+      await tx.catchBatch.update({
+        where: { id },
         data: {
-          recipientName: `${existing.msme.name} QA Alert`,
-          recipientPhone: existing.msme.contactPhone,
-          role: 'MSME Processor',
-          language: 'EN',
-          messageBody: `SPOILAGE RISK ALERT: Batch ${existing.batchCode} (${existing.weightKg}kg) recorded ${tempNum.toFixed(1)}°C at ${targetStatus} stage (above 4.0°C limit). Replenish seawater ice slurry immediately.`,
-          batchCode: existing.batchCode,
-          sentAt: new Date(),
+          status: targetStatus,
+          temperatureC: tempNum,
+          updatedAt: transitionTime,
         },
       });
-    }
 
-    if (targetStatus === 'RECEIVED') {
-      await prisma.smsNotificationLog.create({
+      const createdLog = await tx.traceabilityLog.create({
         data: {
-          recipientName: `${existing.cooperative.name} Dispatch Desk`,
-          recipientPhone: existing.cooperative.contactPhone,
-          role: 'Fisherfolk Coop',
-          language: 'HIL',
-          messageBody: isThermalBreach
-            ? `PAHIBALO SA KALIDAD: Ang batch ${existing.batchCode} (${existing.weightKg}kg) nabaton sa ${existing.msme.name} apang may mataas nga temperatura (${tempNum.toFixed(1)}°C). Dugangan dayon ang yelo.`
-            : `KUMPIRMASYON SANG DAKOP: Ang batch ${existing.batchCode} (${existing.weightKg}kg) nabaton na sang ${existing.msme.name} sa temperatura nga ${tempNum.toFixed(1)}°C. Ekselente nga kalidad kag wala sang pagkapano.`,
-          batchCode: existing.batchCode,
-          sentAt: new Date(),
+          catchBatchId: id,
+          stage: targetStatus,
+          actor: `${user.fullName} (${existing.msme.name})`,
+          location:
+            text(location, 160) ||
+            (targetStatus === 'RECEIVED' ? existing.msme.name : existing.cooperative.landingDock),
+          temperatureC: tempNum,
+          iceCondition: isThermalBreach
+            ? `${text(iceCondition, 160) || 'Ice Check'} (THERMAL BREACH >4°C)`
+            : text(iceCondition, 160) || 'Cold Chain Slurry Verified',
+          remarks: finalRemarks,
+          ...(receiptAssessment
+            ? {
+                spoiledKg: receiptAssessment.spoiledKg,
+                spoilageReason: receiptAssessment.reason,
+              }
+            : {}),
+          timestamp: transitionTime,
         },
       });
-    }
+
+      if (isThermalBreach) {
+        await tx.smsNotificationLog.create({
+          data: {
+            recipientName: `${existing.msme.name} QA Alert`,
+            recipientPhone: existing.msme.contactPhone,
+            role: 'MSME Processor',
+            language: 'EN',
+            messageBody: `SPOILAGE RISK ALERT: Batch ${existing.batchCode} (${existing.weightKg}kg) recorded ${tempNum.toFixed(1)}°C at ${targetStatus} stage (above 4.0°C limit). Replenish seawater ice slurry immediately.`,
+            batchCode: existing.batchCode,
+            sentAt: transitionTime,
+          },
+        });
+      }
+
+      if (targetStatus === 'RECEIVED') {
+        await tx.smsNotificationLog.create({
+          data: {
+            recipientName: `${existing.cooperative.name} Dispatch Desk`,
+            recipientPhone: existing.cooperative.contactPhone,
+            role: 'Fisherfolk Coop',
+            language: 'HIL',
+            messageBody: isThermalBreach
+              ? `PAHIBALO SA KALIDAD: Ang batch ${existing.batchCode} (${existing.weightKg}kg) nabaton sa ${existing.msme.name} apang may mataas nga temperatura (${tempNum.toFixed(1)}°C). Dugangan dayon ang yelo.`
+              : receiptAssessment && receiptAssessment.spoiledKg > 0
+              ? `KUMPIRMASYON SANG DAKOP: Ang batch ${existing.batchCode} nabaton sa ${existing.msme.name}. ${receiptAssessment.spoiledKg.toFixed(1)}kg ang gin-report nga spoiled ukon gin-reject.`
+              : `KUMPIRMASYON SANG DAKOP: Ang batch ${existing.batchCode} (${existing.weightKg}kg) nabaton na sang ${existing.msme.name} sa temperatura nga ${tempNum.toFixed(1)}°C. Wala sang spoilage nga nakita sa inspeksyon.`,
+            batchCode: existing.batchCode,
+            sentAt: transitionTime,
+          },
+        });
+      }
+
+      return createdLog;
+    });
 
     const fullBatch = await prisma.catchBatch.findUnique({
       where: { id },

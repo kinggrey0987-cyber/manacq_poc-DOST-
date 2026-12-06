@@ -87,7 +87,7 @@ Where:
 - **Framework:** Next.js 14.2 (App Router) with TypeScript & Tailwind CSS.
 - **Database:** SQLite via Prisma ORM (`prisma/schema.prisma`). Pre-seeded with 30 days of authentic Northern Negros catch batches and environmental logs (`prisma/seed.js`).
 - **Offline Storage:** Browser `IndexedDB` (`idb` library) for landing dock areas with zero cellular reception, paired with an auto-sync queue.
-- **Charts & QR Codes:** `recharts` for 7-day predictive yield curves and 14-day spoilage reduction trackers; `qrcode.react` for scannable digital passport batch tickets.
+- **Charts & QR Codes:** `recharts` for 7-day predictive yield curves and 14-day plant-reported receipt assessment charts; `qrcode.react` for scannable digital passport batch tickets.
 
 ---
 
@@ -104,12 +104,12 @@ Where:
 - **7-Day Harvest Yield Forecast:** Interactive chart comparing actual landings vs. DOST predicted yield by species and municipality.
 - **Cold-Chain Readiness Card:** Real-time computation of required ice slurry (kg), 50L cold boxes, and refrigerated van capacity.
 - **Interactive QR Batch Scanner & Chain-of-Custody Ledger:** Inspect any batch, advance stage (`Landed` $\to$ `Pre-Chilled` $\to$ `In-Transit` $\to$ `Received at Plant`), record temperature logs ($^\circ\text{C}$), and verify ice condition.
+- **Plant Receipt Assessment:** At receipt, record inspected spoiled/rejected kilograms and an inspection note. The assessment is linked to the receiving audit entry; older batches without one remain unmeasured.
 - **Simulated SMS Broadcast Log:** Dispatches lead-time notifications to processing plants.
 
 ### 3. Institutional Analytics (BFAR Region VI & Municipal Agriculture Offices)
 - **Municipal Catch Distribution:** Share and volume breakdown across E.B. Magalona, Silay City, Victorias City, and Cadiz City.
-- **Post-Harvest Spoilage Reduction Tracker:** Compares informal handling baseline spoilage (32%) vs. AquaTrace cold-chain compliance ($<12\%$, actual ~6.8%).
-- **Preserved Economic Value (PhP):** Calculated using DOST farmgate benchmarks (₱550/kg for Blue Swimming Crab Export Grade A).
+- **Receipt Assessment Analytics:** Reports plant-entered spoiled/rejected weight and rate, calculated as reported spoiled/rejected kg divided by landed kg from assessed received batches. These reports are not independently verified. Unassessed batches are excluded; no baseline or preserved-volume/economic-savings claim is shown.
 - **Export Registry CSV:** Instant download of the full corridor catch registry for government reporting.
 
 ---

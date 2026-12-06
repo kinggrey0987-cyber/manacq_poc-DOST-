@@ -264,7 +264,7 @@ const tests = [
   { test: 'GET /api/forecast', criteria: 'DOST Form No. 2B WMA & environmental model', res: '423.6 kg projected, 635.5 kg slurry, 18 boxes', status: 'PASS' },
   { test: 'PAGASA Gale Override', criteria: 'Sets Ws=0.00, halts yield to 0.0 kg', res: 'Projections halted, emergency SMS broadcast logged', status: 'PASS' },
   { test: 'GET /api/sms', criteria: 'Searchable outbox with role & language filters', res: '20 SMS records retrieved, Hiligaynon filter verified', status: 'PASS' },
-  { test: 'GET /api/analytics/spoilage', criteria: 'Informal 32% baseline vs <12% AquaTrace', res: '4.6% controlled loss, 4,079.7 kg & Php 1.44M preserved', status: 'PASS' },
+  { test: 'GET /api/analytics/spoilage', criteria: 'Aggregates only reported plant receipt assessments', res: 'Unassessed historical batches excluded; no baseline or savings inferred', status: 'ADDED' },
 ];
 
 doc.rect(45, p3Y, 522, 16).fill('#0f172a');

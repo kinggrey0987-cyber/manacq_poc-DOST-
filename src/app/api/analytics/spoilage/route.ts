@@ -8,19 +8,17 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const auth = await requireAuth(['BFAR_ANALYST']);
   if (auth.errorResponse) return auth.errorResponse;
+
   try {
     const batches = await prisma.catchBatch.findMany({
       orderBy: { harvestDate: 'asc' },
+      include: {
+        traceLogs: {
+          where: { stage: 'RECEIVED' },
+          orderBy: { timestamp: 'desc' },
+        },
+      },
     });
-
-    const settings = await prisma.systemSetting.findMany();
-    const settingsMap = Object.fromEntries(settings.map((s) => [s.key, s.value]));
-
-    const informalRate = parseFloat(settingsMap['baseline_informal_spoilage_rate'] || '0.32');
-    const crabPriceA = parseFloat(settingsMap['blue_crab_farmgate_price_a'] || '550');
-    const crabPriceB = parseFloat(settingsMap['blue_crab_farmgate_price_b'] || '380');
-    const oysterPriceA = parseFloat(settingsMap['oyster_farmgate_price_a'] || '180');
-    const oysterPriceB = parseFloat(settingsMap['oyster_farmgate_price_b'] || '120');
 
     let totalCrabKg = 0;
     let totalOysterKg = 0;
@@ -29,6 +27,10 @@ export async function GET() {
     let gradeAOysterKg = 0;
     let gradeBOysterKg = 0;
     let totalVolumeKg = 0;
+    let receivedBatchCount = 0;
+    let measuredBatchCount = 0;
+    let assessedVolumeKg = 0;
+    let observedSpoiledKg = 0;
 
     const municipalTotals: Record<
       Municipality,
@@ -38,133 +40,163 @@ export async function GET() {
         totalVolumeKg: number;
         gradeAKg: number;
         batchCount: number;
+        measuredBatchCount: number;
+        assessedVolumeKg: number;
+        observedSpoiledKg: number;
       }
     > = {
-      'E.B. Magalona': { totalCrabKg: 0, totalOysterKg: 0, totalVolumeKg: 0, gradeAKg: 0, batchCount: 0 },
-      'Silay City': { totalCrabKg: 0, totalOysterKg: 0, totalVolumeKg: 0, gradeAKg: 0, batchCount: 0 },
-      'Victorias City': { totalCrabKg: 0, totalOysterKg: 0, totalVolumeKg: 0, gradeAKg: 0, batchCount: 0 },
-      'Cadiz City': { totalCrabKg: 0, totalOysterKg: 0, totalVolumeKg: 0, gradeAKg: 0, batchCount: 0 },
+      'E.B. Magalona': {
+        totalCrabKg: 0, totalOysterKg: 0, totalVolumeKg: 0, gradeAKg: 0, batchCount: 0,
+        measuredBatchCount: 0, assessedVolumeKg: 0, observedSpoiledKg: 0,
+      },
+      'Silay City': {
+        totalCrabKg: 0, totalOysterKg: 0, totalVolumeKg: 0, gradeAKg: 0, batchCount: 0,
+        measuredBatchCount: 0, assessedVolumeKg: 0, observedSpoiledKg: 0,
+      },
+      'Victorias City': {
+        totalCrabKg: 0, totalOysterKg: 0, totalVolumeKg: 0, gradeAKg: 0, batchCount: 0,
+        measuredBatchCount: 0, assessedVolumeKg: 0, observedSpoiledKg: 0,
+      },
+      'Cadiz City': {
+        totalCrabKg: 0, totalOysterKg: 0, totalVolumeKg: 0, gradeAKg: 0, batchCount: 0,
+        measuredBatchCount: 0, assessedVolumeKg: 0, observedSpoiledKg: 0,
+      },
     };
 
-    const dailyVolumes: Record<string, { totalKg: number; crabKg: number; oysterKg: number }> = {};
+    const dailyAssessments: Record<
+      string,
+      { assessedVolumeKg: number; observedSpoiledKg: number; assessedBatchCount: number }
+    > = {};
 
-    batches.forEach((b) => {
-      const w = b.weightKg;
-      totalVolumeKg += w;
+    batches.forEach((batch) => {
+      const weightKg = batch.weightKg;
+      totalVolumeKg += weightKg;
+      if (batch.status === 'RECEIVED') receivedBatchCount += 1;
 
-      const muni = b.dockMunicipality as Municipality;
-      if (municipalTotals[muni]) {
-        municipalTotals[muni].totalVolumeKg += w;
-        municipalTotals[muni].batchCount += 1;
-        if (b.grade === 'GRADE_A') {
-          municipalTotals[muni].gradeAKg += w;
-        }
+      const municipality = batch.dockMunicipality as Municipality;
+      const municipalityTotal = municipalTotals[municipality];
+      if (municipalityTotal) {
+        municipalityTotal.totalVolumeKg += weightKg;
+        municipalityTotal.batchCount += 1;
+        if (batch.grade === 'GRADE_A') municipalityTotal.gradeAKg += weightKg;
       }
 
-      if (b.species === 'BLUE_SWIMMING_CRAB') {
-        totalCrabKg += w;
-        if (municipalTotals[muni]) municipalTotals[muni].totalCrabKg += w;
-        if (b.grade === 'GRADE_A') gradeACrabKg += w;
-        else gradeBCrabKg += w;
+      if (batch.species === 'BLUE_SWIMMING_CRAB') {
+        totalCrabKg += weightKg;
+        if (municipalityTotal) municipalityTotal.totalCrabKg += weightKg;
+        if (batch.grade === 'GRADE_A') gradeACrabKg += weightKg;
+        else gradeBCrabKg += weightKg;
       } else {
-        totalOysterKg += w;
-        if (municipalTotals[muni]) municipalTotals[muni].totalOysterKg += w;
-        if (b.grade === 'GRADE_A') gradeAOysterKg += w;
-        else gradeBOysterKg += w;
+        totalOysterKg += weightKg;
+        if (municipalityTotal) municipalityTotal.totalOysterKg += weightKg;
+        if (batch.grade === 'GRADE_A') gradeAOysterKg += weightKg;
+        else gradeBOysterKg += weightKg;
       }
 
-      if (!dailyVolumes[b.harvestDate]) {
-        dailyVolumes[b.harvestDate] = { totalKg: 0, crabKg: 0, oysterKg: 0 };
+      const receiptAssessment = batch.traceLogs.find(
+        (log) =>
+          log.spoiledKg !== null &&
+          Number.isFinite(log.spoiledKg) &&
+          log.spoiledKg >= 0 &&
+          log.spoiledKg <= weightKg
+      );
+      if (
+        batch.status !== 'RECEIVED' ||
+        !receiptAssessment ||
+        receiptAssessment.spoiledKg === null
+      ) {
+        return;
       }
-      dailyVolumes[b.harvestDate].totalKg += w;
-      if (b.species === 'BLUE_SWIMMING_CRAB') dailyVolumes[b.harvestDate].crabKg += w;
-      else dailyVolumes[b.harvestDate].oysterKg += w;
+
+      const spoiledKg = receiptAssessment.spoiledKg;
+      const assessmentDate = receiptAssessment.timestamp.toLocaleDateString('en-CA', {
+        timeZone: 'Asia/Manila',
+      });
+      measuredBatchCount += 1;
+      assessedVolumeKg += weightKg;
+      observedSpoiledKg += spoiledKg;
+      if (municipalityTotal) {
+        municipalityTotal.measuredBatchCount += 1;
+        municipalityTotal.assessedVolumeKg += weightKg;
+        municipalityTotal.observedSpoiledKg += spoiledKg;
+      }
+
+      if (!dailyAssessments[assessmentDate]) {
+        dailyAssessments[assessmentDate] = {
+          assessedVolumeKg: 0,
+          observedSpoiledKg: 0,
+          assessedBatchCount: 0,
+        };
+      }
+      dailyAssessments[assessmentDate].assessedVolumeKg += weightKg;
+      dailyAssessments[assessmentDate].observedSpoiledKg += spoiledKg;
+      dailyAssessments[assessmentDate].assessedBatchCount += 1;
     });
-
-    // Effective AquaTrace spoilage rate based on cold chain compliance:
-    // Temperature <= 3°C: 4.5% spoilage
-    // Temperature 3°C - 5°C: 8.0% spoilage
-    // Temperature > 5°C: 18.0% spoilage
-    let weightedSpoilageLostKg = 0;
-    batches.forEach((b) => {
-      const temp = b.temperatureC ?? 2.4;
-      let batchLossRate = 0.045;
-      if (temp > 5.0) batchLossRate = 0.18;
-      else if (temp > 3.0) batchLossRate = 0.08;
-      weightedSpoilageLostKg += b.weightKg * batchLossRate;
-    });
-
-    const effectiveAquaTraceRate = totalVolumeKg > 0 ? weightedSpoilageLostKg / totalVolumeKg : 0.06;
-    const informalLostKg = totalVolumeKg * informalRate;
-    const aquaTraceLostKg = weightedSpoilageLostKg;
-    const volumeSavedKg = Math.max(0, informalLostKg - aquaTraceLostKg);
-
-    const avgCrabPrice = totalCrabKg > 0 ? (gradeACrabKg * crabPriceA + gradeBCrabKg * crabPriceB) / totalCrabKg : crabPriceA;
-    const avgOysterPrice = totalOysterKg > 0 ? (gradeAOysterKg * oysterPriceA + gradeBOysterKg * oysterPriceB) / totalOysterKg : oysterPriceA;
-
-    const weightedAvgPrice =
-      totalVolumeKg > 0
-        ? (totalCrabKg * avgCrabPrice + totalOysterKg * avgOysterPrice) / totalVolumeKg
-        : 450;
-
-    const economicSavingsPhp = volumeSavedKg * weightedAvgPrice;
-    const informalLostValuePhp = informalLostKg * weightedAvgPrice;
-    const aquaTraceLostValuePhp = aquaTraceLostKg * weightedAvgPrice;
 
     const totalGradeAKg = gradeACrabKg + gradeAOysterKg;
     const gradeAComplianceRate = totalVolumeKg > 0 ? (totalGradeAKg / totalVolumeKg) * 100 : 0;
 
-    const municipalDistribution = Object.entries(municipalTotals).map(([muni, data]) => {
-      const share = totalVolumeKg > 0 ? (data.totalVolumeKg / totalVolumeKg) * 100 : 0;
-      const gradeAPct = data.totalVolumeKg > 0 ? (data.gradeAKg / data.totalVolumeKg) * 100 : 0;
-      const muniEstValue = data.totalCrabKg * avgCrabPrice + data.totalOysterKg * avgOysterPrice;
-      const muniSavingsPhp = (data.totalVolumeKg * (informalRate - effectiveAquaTraceRate)) * weightedAvgPrice;
+    const municipalDistribution = Object.entries(municipalTotals).map(([municipality, data]) => ({
+      municipality: municipality as Municipality,
+      totalVolumeKg: Number(data.totalVolumeKg.toFixed(1)),
+      totalCrabKg: Number(data.totalCrabKg.toFixed(1)),
+      totalOysterKg: Number(data.totalOysterKg.toFixed(1)),
+      volumeSharePct: Number((totalVolumeKg > 0 ? (data.totalVolumeKg / totalVolumeKg) * 100 : 0).toFixed(1)),
+      gradeAPct: Number((data.totalVolumeKg > 0 ? (data.gradeAKg / data.totalVolumeKg) * 100 : 0).toFixed(1)),
+      batchCount: data.batchCount,
+      measuredBatchCount: data.measuredBatchCount,
+      assessedVolumeKg: Number(data.assessedVolumeKg.toFixed(1)),
+      observedSpoiledKg: Number(data.observedSpoiledKg.toFixed(1)),
+      observedSpoilageRatePct:
+        data.assessedVolumeKg > 0
+          ? Number(((data.observedSpoiledKg / data.assessedVolumeKg) * 100).toFixed(1))
+          : null,
+    }));
 
-      return {
-        municipality: muni as Municipality,
-        totalVolumeKg: parseFloat(data.totalVolumeKg.toFixed(1)),
-        totalCrabKg: parseFloat(data.totalCrabKg.toFixed(1)),
-        totalOysterKg: parseFloat(data.totalOysterKg.toFixed(1)),
-        volumeSharePct: parseFloat(share.toFixed(1)),
-        gradeAPct: parseFloat(gradeAPct.toFixed(1)),
-        batchCount: data.batchCount,
-        estimatedValuePhp: Math.round(muniEstValue),
-        economicSavingsPhp: Math.round(muniSavingsPhp),
-      };
-    });
-
-    const sortedDates = Object.keys(dailyVolumes).sort().slice(-14);
-    const spoilageTrendSeries = sortedDates.map((d) => {
-      const dayVol = dailyVolumes[d]?.totalKg || 0;
-      const informalLoss = parseFloat((dayVol * informalRate).toFixed(1));
-      const aquaTraceLoss = parseFloat((dayVol * effectiveAquaTraceRate).toFixed(1));
-      const savedKg = parseFloat((informalLoss - aquaTraceLoss).toFixed(1));
-
-      return {
-        date: d.slice(5),
-        fullDate: d,
-        totalHarvestKg: parseFloat(dayVol.toFixed(1)),
-        informalSpoilageKg: informalLoss,
-        aquaTraceSpoilageKg: aquaTraceLoss,
-        savedKg,
-        savedPhp: Math.round(savedKg * weightedAvgPrice),
-      };
-    });
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+    const cutoffDate = new Date(`${today}T00:00:00Z`);
+    cutoffDate.setUTCDate(cutoffDate.getUTCDate() - 13);
+    const cutoff = cutoffDate.toISOString().slice(0, 10);
+    const spoilageTrendSeries = Object.keys(dailyAssessments)
+      .filter((date) => date >= cutoff && date <= today)
+      .sort()
+      .map((date) => {
+        const data = dailyAssessments[date];
+        const spoiledKg = Number(data.observedSpoiledKg.toFixed(1));
+        const assessedKg = Number(data.assessedVolumeKg.toFixed(1));
+        return {
+          date: date.slice(5),
+          fullDate: date,
+          assessedVolumeKg: assessedKg,
+          observedSpoiledKg: spoiledKg,
+          notReportedSpoiledKg: Number(Math.max(0, assessedKg - spoiledKg).toFixed(1)),
+          observedSpoilageRatePct:
+            data.assessedVolumeKg > 0
+              ? Number(((data.observedSpoiledKg / data.assessedVolumeKg) * 100).toFixed(1))
+              : null,
+          assessedBatchCount: data.assessedBatchCount,
+        };
+      });
 
     return NextResponse.json({
       success: true,
       data: {
         totalBatches: batches.length,
-        totalVolumeKg: parseFloat(totalVolumeKg.toFixed(1)),
-        totalCrabKg: parseFloat(totalCrabKg.toFixed(1)),
-        totalOysterKg: parseFloat(totalOysterKg.toFixed(1)),
-        gradeAComplianceRate: parseFloat(gradeAComplianceRate.toFixed(1)),
-        informalRatePct: parseFloat((informalRate * 100).toFixed(1)),
-        aquaTraceRatePct: parseFloat((effectiveAquaTraceRate * 100).toFixed(1)),
-        volumeSavedKg: parseFloat(volumeSavedKg.toFixed(1)),
-        economicSavingsPhp: Math.round(economicSavingsPhp),
-        informalLostValuePhp: Math.round(informalLostValuePhp),
-        aquaTraceLostValuePhp: Math.round(aquaTraceLostValuePhp),
+        totalVolumeKg: Number(totalVolumeKg.toFixed(1)),
+        totalCrabKg: Number(totalCrabKg.toFixed(1)),
+        totalOysterKg: Number(totalOysterKg.toFixed(1)),
+        gradeAComplianceRate: Number(gradeAComplianceRate.toFixed(1)),
+        receivedBatchCount,
+        measuredBatchCount,
+        assessmentCoveragePct:
+          receivedBatchCount > 0 ? Number(((measuredBatchCount / receivedBatchCount) * 100).toFixed(1)) : null,
+        assessedVolumeKg: Number(assessedVolumeKg.toFixed(1)),
+        observedSpoiledKg: Number(observedSpoiledKg.toFixed(1)),
+        notReportedSpoiledKg: Number(Math.max(0, assessedVolumeKg - observedSpoiledKg).toFixed(1)),
+        observedSpoilageRatePct:
+          assessedVolumeKg > 0
+            ? Number(((observedSpoiledKg / assessedVolumeKg) * 100).toFixed(1))
+            : null,
         municipalDistribution,
         spoilageTrendSeries,
       },

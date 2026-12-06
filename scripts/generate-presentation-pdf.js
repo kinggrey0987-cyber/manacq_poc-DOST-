@@ -66,7 +66,7 @@ doc.fillColor(GREEN).font('Helvetica-Bold').fontSize(8.5).text('BEFORE YOU START
 doc.fillColor(DARK).font('Helvetica').fontSize(8.2);
 doc.text('1. Open http://localhost:3000 in your browser (starts on the Sign-In screen with 1-click demo accounts).', 56, 128);
 doc.text('2. Make sure the top bar is set to English and Online once signed in.', 56, 140);
-doc.text('3. Opening line: "Fisherfolk in Northern Negros lose up to 32% of crabs and oysters before processing due to uncoordinated ice prep and weak coastal signal. AquaTrace solves this with offline dock logging, harvest forecasting, QR tracking, and role-based security."', 56, 152, { width: 500 });
+doc.text('3. Opening line: "AquaTrace supports catch forecasting and custody traceability. Plant-reported spoilage is recorded at receipt; loss rates are shown only for batches with an assessment, and no unsupported baseline is assumed."', 56, 152, { width: 500 });
 
 let y = heading('Part 1: Sign-In & Cooperative Screen (E.B. Magalona Dock Officer)', 190);
 
@@ -134,10 +134,10 @@ y2 = drawStepCard(
 
 y2 = drawStepCard(
   y2,
-  'Show 7 • Spoilage Reduction Cards & 14-Day Chart',
-  '32% Baseline Spoilage vs. AquaTrace Savings',
-  'Scroll down to the 4 summary cards showing spoilage dropping from 32% down to under 5%, total kilos saved, and Peso value preserved, alongside the 14-day comparison chart.',
-  '"This proves the impact for DOST and BFAR: cutting post-harvest spoilage from 32% down to under 5% preserves thousands of kilos of crabs and oysters worth over a million pesos."',
+  'Show 7 • Receipt Assessment Dashboard & 14-Day Chart',
+  'Plant-Reported Spoiled / Rejected Weight',
+  'Scroll to the receipt assessment cards and trend. Explain that the loss rate is reported spoiled/rejected kilograms divided by landed kilograms from assessed batches. Older unassessed batches are excluded; no baseline or savings estimate is shown.',
+  '"These are plant-reported intake measurements, not independently verified outcomes. A baseline comparison can be added only after a reliable source and comparable measurements are available."',
   GREEN
 );
 

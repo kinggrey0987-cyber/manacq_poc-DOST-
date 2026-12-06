@@ -20,7 +20,6 @@ import {
   Award,
   Download,
   Building,
-  DollarSign,
   Search,
   Send,
   Filter,
@@ -56,12 +55,13 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
     totalCrabKg: number;
     totalOysterKg: number;
     gradeAComplianceRate: number;
-    informalRatePct: number;
-    aquaTraceRatePct: number;
-    volumeSavedKg: number;
-    economicSavingsPhp: number;
-    informalLostValuePhp: number;
-    aquaTraceLostValuePhp: number;
+    receivedBatchCount: number;
+    measuredBatchCount: number;
+    assessmentCoveragePct: number | null;
+    assessedVolumeKg: number;
+    observedSpoiledKg: number;
+    notReportedSpoiledKg: number;
+    observedSpoilageRatePct: number | null;
     municipalDistribution: Array<{
       municipality: Municipality;
       totalVolumeKg: number;
@@ -70,10 +70,20 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
       volumeSharePct: number;
       gradeAPct: number;
       batchCount: number;
-      estimatedValuePhp: number;
-      economicSavingsPhp: number;
+      measuredBatchCount: number;
+      assessedVolumeKg: number;
+      observedSpoiledKg: number;
+      observedSpoilageRatePct: number | null;
     }>;
-    spoilageTrendSeries: any[];
+    spoilageTrendSeries: Array<{
+      date: string;
+      fullDate: string;
+      assessedVolumeKg: number;
+      observedSpoiledKg: number;
+      notReportedSpoiledKg: number;
+      observedSpoilageRatePct: number | null;
+      assessedBatchCount: number;
+    }>;
   } | null>(null);
 
   // Searchable SMS Outbox state
@@ -193,14 +203,6 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
     } finally {
       setUpdatingWeather(false);
     }
-  };
-
-  const formatPhp = (val: number) => {
-    return new Intl.NumberFormat('en-PH', {
-      style: 'currency',
-      currency: 'PHP',
-      maximumFractionDigits: 0,
-    }).format(val);
   };
 
   return (
@@ -330,60 +332,67 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
         )}
       </div>
 
-      {/* Spoilage Reduction KPI Grid */}
+      {/* Receipt Assessment KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-            <span>Spoilage Rate Drop</span>
+            <span>Reported spoilage rate</span>
             <TrendingDown className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-3xl font-black text-emerald-700">
-              {analyticsData?.aquaTraceRatePct || 6.2}%
-            </span>
-            <span className="text-xs font-bold text-slate-400 line-through">
-              32.0% baseline
+              {analyticsData?.observedSpoilageRatePct == null
+                ? '—'
+                : `${analyticsData.observedSpoilageRatePct}%`}
             </span>
           </div>
-          <p className="text-[11px] text-emerald-800 font-semibold mt-2">
-            ▼ 25.8% reduction in post-harvest decay
+          <p className="text-[11px] text-slate-500 font-semibold mt-2">
+            Spoiled/rejected kg ÷ landed kg from assessed receipts
           </p>
         </div>
 
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-            <span>{t.volumeSaved}</span>
+            <span>Reported spoiled / rejected</span>
             <ShieldCheck className="w-4 h-4 text-ocean-600" />
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-3xl font-black text-ocean-950">
-              {analyticsData?.volumeSavedKg || 0}
+              {analyticsData && analyticsData.measuredBatchCount > 0
+                ? analyticsData.observedSpoiledKg.toFixed(1)
+                : '—'}
             </span>
             <span className="text-sm font-bold text-ocean-700">kg</span>
           </div>
           <p className="text-[11px] text-slate-500 mt-2">
-            Preserved for export & local canning
+            {analyticsData && analyticsData.measuredBatchCount > 0
+              ? `From ${analyticsData.measuredBatchCount} assessed receipt(s)`
+              : 'No receipt assessments recorded'}
           </p>
         </div>
 
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-            <span>{t.economicPreserved}</span>
-            <DollarSign className="w-4 h-4 text-emerald-600" />
+            <span>Assessment coverage</span>
+            <BarChart3 className="w-4 h-4 text-sky-600" />
           </div>
           <div className="flex items-baseline gap-1">
-            <span className="text-2xl font-black text-emerald-700">
-              {formatPhp(analyticsData?.economicSavingsPhp || 0)}
+            <span className="text-3xl font-black text-sky-800">
+              {analyticsData?.assessmentCoveragePct == null
+                ? '—'
+                : `${analyticsData.assessmentCoveragePct}%`}
             </span>
           </div>
           <p className="text-[11px] text-slate-500 mt-2">
-            Calculated at ₱550/kg export baseline
+            {analyticsData
+              ? `${analyticsData.measuredBatchCount} of ${analyticsData.receivedBatchCount} received batches assessed`
+              : 'Loading receipt assessment records'}
           </p>
         </div>
 
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-            <span>{t.complianceExport}</span>
+            <span>Grade A volume</span>
             <Award className="w-4 h-4 text-amber-500" />
           </div>
           <div className="flex items-baseline gap-2">
@@ -398,16 +407,16 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
         </div>
       </div>
 
-      {/* 14-Day Spoilage Trend Chart */}
+      {/* 14-Day Measured Receipt Outcomes */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
           <div>
             <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2">
               <TrendingDown className="w-5 h-5 text-emerald-600" />
-              <span>Post-Harvest Spoilage Reduction Tracker (14-Day Corridor Trend)</span>
+              <span>Plant Receipt Assessments (Last 14 Days)</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Comparison: 32% informal handling baseline loss vs. AquaTrace chilled cold-chain compliance.
+              Plant QA records intake weights and inspection notes. Rates use plant-reported spoiled/rejected kg ÷ landed kg from assessed batches; entries are not independently verified, and dates without assessments are omitted.
             </p>
           </div>
         </div>
@@ -415,7 +424,7 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
         <div className="h-72 w-full">
           {analyticsLoading ? (
             <div className="h-full flex items-center justify-center text-xs text-slate-400">
-              Compiling spoilage reduction statistics...
+              Loading receipt assessment records...
             </div>
           ) : analyticsData?.spoilageTrendSeries && analyticsData.spoilageTrendSeries.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
@@ -424,14 +433,10 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
                 <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#64748b' }} />
                 <YAxis unit=" kg" tick={{ fontSize: 11, fill: '#64748b' }} />
                 <Tooltip
-                  formatter={(val: any, name: string) => [
-                    `${val} kg`,
-                    name === 'informalSpoilageKg'
-                      ? 'Informal Baseline Loss (32%)'
-                      : name === 'aquaTraceSpoilageKg'
-                      ? 'AquaTrace Cold-Chain Loss (<12%)'
-                      : 'Preserved Commercial Volume',
-                  ]}
+                formatter={(value: number, name: string) => [
+                  `${Number(value).toFixed(1)} kg`,
+                  name,
+                ]}
                   contentStyle={{
                     backgroundColor: '#ffffff',
                     borderColor: '#cbd5e1',
@@ -441,20 +446,14 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
                 />
                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
                 <Bar
-                  dataKey="informalSpoilageKg"
-                  name="Informal Baseline Loss (32%)"
+                  dataKey="observedSpoiledKg"
+                  name="Plant-reported spoiled / rejected"
                   fill="#ef4444"
                   radius={[4, 4, 0, 0]}
                 />
                 <Bar
-                  dataKey="aquaTraceSpoilageKg"
-                  name="AquaTrace Chilled Loss"
-                  fill="#f59e0b"
-                  radius={[4, 4, 0, 0]}
-                />
-                <Bar
-                  dataKey="savedKg"
-                  name="Commercial Volume Preserved"
+                  dataKey="notReportedSpoiledKg"
+                  name="Assessed weight not reported as spoiled"
                   fill="#10b981"
                   radius={[4, 4, 0, 0]}
                 />
@@ -462,7 +461,7 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
             </ResponsiveContainer>
           ) : (
             <div className="h-full flex items-center justify-center text-xs text-slate-400">
-              No historical data available.
+              No plant receipt assessments recorded yet. Older received batches are not treated as measured losses.
             </div>
           )}
         </div>
@@ -473,7 +472,7 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
         <div className="pb-4 border-b border-slate-100 mb-6">
           <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2">
             <Building className="w-5 h-5 text-ocean-600" />
-            <span>Northern Negros Municipal Catch Share & Economic Impact</span>
+            <span>Northern Negros Catch Share &amp; Receipt Assessments</span>
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             E.B. Magalona (Blue Crab Capital), Silay City, Victorias City, and Cadiz City.
@@ -491,7 +490,9 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
                 <th className="py-2.5 px-3">Total Landed (kg)</th>
                 <th className="py-2.5 px-3">Corridor Share</th>
                 <th className="py-2.5 px-3">Grade A Pass</th>
-                <th className="py-2.5 px-3 text-right">Economic Value Saved</th>
+                <th className="py-2.5 px-3">Assessed batches</th>
+                <th className="py-2.5 px-3">Reported spoiled (kg)</th>
+                <th className="py-2.5 px-3 text-right">Reported loss rate</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -510,8 +511,16 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
                   <td className="py-2.5 px-3">
                     <span className="text-emerald-700 font-bold">{muni.gradeAPct}%</span>
                   </td>
-                  <td className="py-2.5 px-3 text-right font-bold text-emerald-700">
-                    {formatPhp(muni.economicSavingsPhp)}
+                  <td className="py-2.5 px-3 text-slate-600 font-mono">
+                    {muni.measuredBatchCount}
+                  </td>
+                  <td className="py-2.5 px-3 font-semibold text-amber-800">
+                    {muni.measuredBatchCount > 0 ? muni.observedSpoiledKg.toFixed(1) : '—'}
+                  </td>
+                  <td className="py-2.5 px-3 text-right font-bold text-slate-700">
+                    {muni.observedSpoilageRatePct == null
+                      ? 'Not measured'
+                      : `${muni.observedSpoilageRatePct}%`}
                   </td>
                 </tr>
               ))}

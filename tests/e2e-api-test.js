@@ -1,6 +1,6 @@
 const assert = require('assert');
 
-const BASE_URL = 'http://localhost:3000';
+const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
 const DEMO_PASSWORD = 'AquaTrace2026!';
 
 async function loginAs(username) {
@@ -168,13 +168,40 @@ async function testSuite() {
 
   // Advances assigned batch through all cold-chain stages and records a thermal breach.
   for (const st of ['PRE_CHILLED', 'IN_TRANSIT', 'RECEIVED']) {
+    const statusPayload = {
+      status: st,
+      temperatureC: st === 'PRE_CHILLED' ? 2.1 : st === 'IN_TRANSIT' ? 6.4 : 1.8,
+      ...(st === 'RECEIVED'
+        ? { spoiledKg: 3.2, spoilageReason: 'E2E receipt assessment' }
+        : {}),
+    };
+    if (st === 'RECEIVED') {
+      const missingAssessment = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Cookie: msmeNegros.cookie },
+        body: JSON.stringify({ status: st, temperatureC: 1.8 }),
+      });
+      assert.strictEqual(missingAssessment.status, 400, 'Receipt must include a loss assessment');
+      assert.strictEqual((await missingAssessment.json()).code, 'INVALID_LOSS_ASSESSMENT');
+
+      const excessiveAssessment = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Cookie: msmeNegros.cookie },
+        body: JSON.stringify({
+          status: st,
+          temperatureC: 1.8,
+          spoiledKg: createdBatch.weightKg + 1,
+          spoilageReason: 'Assessment exceeds the landed batch weight',
+        }),
+      });
+      assert.strictEqual(excessiveAssessment.status, 400, 'Spoiled weight cannot exceed landed weight');
+      assert.strictEqual((await excessiveAssessment.json()).code, 'INVALID_LOSS_ASSESSMENT');
+    }
+
     const r = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Cookie: msmeNegros.cookie },
-      body: JSON.stringify({
-        status: st,
-        temperatureC: st === 'PRE_CHILLED' ? 2.1 : st === 'IN_TRANSIT' ? 6.4 : 1.8,
-      }),
+      body: JSON.stringify(statusPayload),
     });
     assert.strictEqual(r.status, 200);
     const result = await r.json();
@@ -195,6 +222,9 @@ async function testSuite() {
   assert.strictEqual(receivedBatches.status, 200);
   const receivedBatch = (await receivedBatches.json()).data.find((batch) => batch.id === createdBatch.id);
   assert.strictEqual(receivedBatch?.status, 'RECEIVED', 'Rejected rollback must not change the stored batch status');
+  const receiptLog = receivedBatch.traceLogs.find((log) => log.stage === 'RECEIVED');
+  assert.strictEqual(receiptLog.spoiledKg, 3.2);
+  assert.strictEqual(receiptLog.spoilageReason, 'E2E receipt assessment');
 
   // Verify MSME Forecast (Crab 1.5x, Oyster 1.0x, 7-day forwardSeries)
   const msmeForecastRes = await fetch(`${BASE_URL}/api/forecast?species=BLUE_SWIMMING_CRAB`, {
@@ -282,7 +312,10 @@ async function testSuite() {
   });
   assert.strictEqual(spoilageRes.status, 200);
   const spData = (await spoilageRes.json()).data;
-  assert(spData.aquaTraceRatePct < 12.0);
+  assert(spData.measuredBatchCount >= 1);
+  assert(spData.observedSpoiledKg >= 3.2);
+  assert(spData.observedSpoilageRatePct >= 0);
+  assert.strictEqual(spData.aquaTraceRatePct, undefined);
   assert.strictEqual(spData.municipalDistribution.length, 4);
 
   const smsRes = await fetch(`${BASE_URL}/api/sms?language=HIL`, {

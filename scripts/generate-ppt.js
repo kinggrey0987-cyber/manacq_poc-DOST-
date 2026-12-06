@@ -197,11 +197,11 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
     3.85,
     4.9,
     RED,
-    '32% Post-Harvest Spoilage',
+    'Losses Not Yet Measured',
     [
-      { text: '• High-value Blue Swimming Crabs and Oysters spoil rapidly in tropical heat.\n\n', options: { breakLine: true } },
-      { text: '• Processing plants do not know incoming volumes until boats hit the shore.\n\n', options: { breakLine: true } },
-      { text: '• Unprepared ice slurry and cold boxes force freshly landed crabs to sit unchilled.', options: { breakLine: true } },
+      { text: '• Spoiled or rejected weight must be measured at plant receipt before a loss rate can be reported.\n\n', options: { breakLine: true } },
+      { text: '• Existing received batches without an intake assessment remain unmeasured.\n\n', options: { breakLine: true } },
+      { text: '• AquaTrace records the assessment, reason, time, and receiving operator for each completed batch.', options: { breakLine: true } },
     ]
   );
 
@@ -236,7 +236,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
   );
 
   addFooter(s, 2);
-  s.addNotes('Highlight the core problem: up to 32% informal spoilage because plants lack advance catch forecasts and ports lose internet.');
+  s.addNotes('Explain that there is no verified baseline or measured spoilage rate yet. AquaTrace now captures plant receipt assessments so future reporting can use recorded outcomes.');
 }
 
 // ==================== SLIDE 3: GEOGRAPHIC CORRIDOR & COMMODITIES ====================
@@ -595,12 +595,12 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
 // ==================== SLIDE 9: VERIFICATION & IMPACT METRICS ====================
 {
   const s = pptx.addSlide();
-  addHeader(s, '08 • Evaluation & Results', 'DOST Spoilage Impact & Automated Verification Results');
+  addHeader(s, '08 • Evaluation & Results', 'Receipt Assessment Reporting & Automated Verification');
 
   // 4 Big KPI Tiles
   const kpis = [
-    { label: 'Informal Baseline Loss', val: '32.0%', sub: 'Traditional unchilled handling', color: RED },
-    { label: 'AquaTrace Controlled Loss', val: '~4.6%', sub: 'Target <12% achieved', color: GREEN },
+    { label: 'Plant Receipt Loss Rate', val: 'Measured at intake', sub: 'Reported spoiled kg ÷ assessed landed kg', color: GREEN },
+    { label: 'Historical Baseline', val: 'Not configured', sub: 'No verified source available', color: RED },
     { label: 'TypeScript & Build', val: '0 Errors', sub: '17 Next.js routes compiled cleanly', color: OCEAN },
     { label: 'RBAC + E2E Test Suite', val: '100% Pass', sub: '5/5 multi-role test groups passed', color: TEAL },
   ];
@@ -632,7 +632,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
   );
 
   addFooter(s, 9);
-  s.addNotes('Present the concrete results: spoilage reduced from 32% to ~4.6%, zero TypeScript/build errors, and all 5 RBAC/E2E test groups passing.');
+  s.addNotes('Show the receipt measurement method and explain that unassessed historical batches are excluded. Do not claim a baseline reduction or preserved commercial volume.');
 }
 
 // ==================== SLIDE 10: HONEST SCOPE & SUMMARY ====================

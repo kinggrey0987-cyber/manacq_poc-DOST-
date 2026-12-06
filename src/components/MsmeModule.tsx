@@ -127,6 +127,8 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
   const [isCameraActive, setIsCameraActive] = useState<boolean>(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState<boolean>(false);
   const [inputTempC, setInputTempC] = useState<string>('2.2');
+  const [inputSpoiledKg, setInputSpoiledKg] = useState<string>('');
+  const [inputSpoilageReason, setInputSpoilageReason] = useState<string>('');
   const [inputLocation, setInputLocation] = useState<string>('Victorias Cold Chain Staging');
   const [inputIceCondition, setInputIceCondition] = useState<string>('Sub-4°C Seawater Ice Slurry Verified');
   const [inputRemarks, setInputRemarks] = useState<string>('Inspected on intake dock, ice slurry replenished.');
@@ -148,6 +150,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
     activeBatches.find((batch) => batch.id === selectedBatchId) || activeBatches[0] || null;
   const viewingReceivedBatch =
     receivedBatches.find((batch) => batch.id === viewingReceivedBatchId) || null;
+  const viewingReceiptLog = viewingReceivedBatch ? getReceiptLog(viewingReceivedBatch) : undefined;
   const nextStatus = activeBatch ? getNextBatchStatus(activeBatch.status) : null;
   const nextStatusLabel =
     nextStatus === 'PRE_CHILLED'
@@ -202,10 +205,35 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
     setReceivedPage(1);
   }, [receivedBatches.length]);
 
+  useEffect(() => {
+    setInputSpoiledKg('');
+    setInputSpoilageReason('');
+  }, [activeBatch?.id]);
+
   // Handle Advancing Status
   const handleAdvanceStatus = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeBatch || !nextStatus) return;
+
+    let receiptAssessment: { spoiledKg: number; reason: string } | null = null;
+    if (nextStatus === 'RECEIVED') {
+      const spoiledKg = Number(inputSpoiledKg);
+      const reason = inputSpoilageReason.trim();
+      if (
+        !inputSpoiledKg.trim() ||
+        !Number.isFinite(spoiledKg) ||
+        spoiledKg < 0 ||
+        spoiledKg > activeBatch.weightKg
+      ) {
+        setUpdateFeedback(`Enter a reported spoiled/rejected weight from 0 to ${activeBatch.weightKg} kg.`);
+        return;
+      }
+      if (!reason) {
+        setUpdateFeedback('Add the plant receipt inspection note. If no spoilage was found, record that explicitly.');
+        return;
+      }
+      receiptAssessment = { spoiledKg, reason };
+    }
 
     setIsUpdatingStatus(true);
     setUpdateFeedback(null);
@@ -221,6 +249,12 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
           temperatureC: parseFloat(inputTempC) || 2.2,
           iceCondition: inputIceCondition,
           remarks: inputRemarks,
+          ...(receiptAssessment
+            ? {
+                spoiledKg: receiptAssessment.spoiledKg,
+                spoilageReason: receiptAssessment.reason,
+              }
+            : {}),
         }),
       });
 
@@ -229,15 +263,21 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
         setUpdateFeedback(
           json.thermalBreach
             ? `THERMAL BREACH LOGGED: '${nextStatus}' recorded at ${inputTempC}°C (>4.0°C limit). A simulated alert was recorded; no SMS was sent.`
+            : receiptAssessment
+            ? `Receipt recorded. Plant-reported spoiled/rejected weight: ${receiptAssessment.spoiledKg.toFixed(1)} kg.`
             : lang === 'en'
             ? `Cold-chain status successfully advanced to '${nextStatus}' with verified temperature ${inputTempC}°C!`
             : `Na-update ang batch! Ang estado subong amo ang '${nextStatus}' nga may ${inputTempC}°C.`
         );
         onRefreshBatches();
         fetchSmsLogs();
+      } else {
+        const json = await res.json();
+        setUpdateFeedback(json.error || 'Unable to save the custody update. Please try again.');
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to advance batch status:', err);
+      setUpdateFeedback('Could not confirm the custody update. Refresh the batch list and review its ledger before retrying.');
     } finally {
       setIsUpdatingStatus(false);
     }
@@ -885,6 +925,48 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                 />
               </div>
 
+              {nextStatus === 'RECEIVED' && (
+                <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                  <div>
+                    <p className="font-bold text-amber-950">Plant receipt loss assessment (required)</p>
+                    <p className="mt-1 text-[11px] text-amber-900">
+                      Report the inspected spoiled or rejected weight only, not normal processing yield loss.
+                      Enter 0 and state “none observed” in the note when no spoilage is found. Historical
+                      batches without this assessment remain unmeasured.
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Spoiled / rejected at receipt (kg)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max={activeBatch.weightKg}
+                      step="0.1"
+                      value={inputSpoiledKg}
+                      onChange={(e) => setInputSpoiledKg(e.target.value)}
+                      required
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:ring-2 focus:ring-ocean-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Inspection note / reason
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={300}
+                      value={inputSpoilageReason}
+                      onChange={(e) => setInputSpoilageReason(e.target.value)}
+                      placeholder="e.g. None observed, or temperature abuse / odor"
+                      required
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:ring-2 focus:ring-ocean-500"
+                    />
+                  </div>
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={isUpdatingStatus}
@@ -979,6 +1061,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                   <th className="py-2.5 px-3">Batch</th>
                   <th className="py-2.5 px-3">Commodity</th>
                   <th className="py-2.5 px-3">Weight</th>
+                  <th className="py-2.5 px-3">Reported spoilage</th>
                   <th className="py-2.5 px-3">Received at</th>
                   <th className="py-2.5 px-3">Received by</th>
                   <th className="py-2.5 px-3 text-right">Ledger</th>
@@ -998,6 +1081,11 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-slate-800">
                         {batch.weightKg.toFixed(1)} kg
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap text-slate-600">
+                        {receiptLog?.spoiledKg == null
+                          ? 'Not assessed'
+                          : `${receiptLog.spoiledKg.toFixed(1)} kg`}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap text-slate-600">
                         {receiptLog ? formatAuditTimestamp(receiptLog.timestamp) : 'No receipt audit entry'}
@@ -1103,6 +1191,21 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
               </div>
 
               <div className="p-5">
+                {viewingReceiptLog?.spoiledKg == null ? (
+                  <p className="mb-4 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                    No receipt loss assessment was recorded for this batch. It is excluded from measured loss totals.
+                  </p>
+                ) : (
+                  <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs">
+                    <p className="font-bold text-emerald-950">
+                      Plant-reported spoiled / rejected: {viewingReceiptLog.spoiledKg.toFixed(1)} kg
+                    </p>
+                    <p className="mt-1 text-emerald-900">{viewingReceiptLog.spoilageReason}</p>
+                    <p className="mt-1 text-emerald-800">
+                      Recorded by {viewingReceiptLog.actor} · {formatAuditTimestamp(viewingReceiptLog.timestamp)}
+                    </p>
+                  </div>
+                )}
                 {viewingReceivedBatch.traceLogs?.length ? (
                   <ol className="space-y-3">
                     {viewingReceivedBatch.traceLogs.map((log) => (
@@ -1118,6 +1221,12 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                             {log.temperatureC}°C · {log.iceCondition}
                           </p>
                           {log.remarks && <p className="text-slate-500 mt-1">{log.remarks}</p>}
+                          {log.spoiledKg != null && (
+                            <p className="mt-2 font-semibold text-amber-900">
+                              Receipt assessment: {log.spoiledKg.toFixed(1)} kg spoiled/rejected
+                              {log.spoilageReason ? ` — ${log.spoilageReason}` : ''}
+                            </p>
+                          )}
                         </div>
                         <time className="text-[11px] text-slate-500 sm:text-right">
                           {formatAuditTimestamp(log.timestamp)}
