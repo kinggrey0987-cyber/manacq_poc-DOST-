@@ -113,7 +113,6 @@ export interface ForecastResult {
   alpha: number;
   beta: number;
   gamma: number;
-  demoOnlyProfile: boolean;
   predictedYieldKg: number;
   actualYieldKg?: number;
   requiredIceSlurryKg: number;

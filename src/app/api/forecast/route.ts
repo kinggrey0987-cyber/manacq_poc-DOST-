@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { Species, Municipality } from '@/lib/types';
-import { COMMODITY_LIST, getCommodity } from '@/lib/commodities';
+import { FORECAST_COMMODITIES, getCommodity } from '@/lib/commodities';
 import { computeHarvestForecast } from '@/lib/forecastingEngine';
 import { computeLunarPhase, fetchLiveMarineForecast, LiveDailyMarineDay } from '@/lib/marineTelemetry';
 import { requireAuth } from '@/lib/auth';
@@ -26,6 +26,12 @@ export async function GET(request: Request) {
     const speciesParam = searchParams.get('species') || 'BLUE_SWIMMING_CRAB';
     if (speciesParam !== 'ALL' && !isSpecies(speciesParam)) {
       return NextResponse.json({ success: false, error: 'Unsupported species.' }, { status: 400 });
+    }
+    if (speciesParam !== 'ALL' && !getCommodity(speciesParam).forecastReady) {
+      return NextResponse.json(
+        { success: false, error: 'Forecast profile is not configured for this product.' },
+        { status: 422 }
+      );
     }
     const selectedSpecies = speciesParam as Species | 'ALL';
     const requestedMunicipality = searchParams.get('municipality');
@@ -128,7 +134,7 @@ export async function GET(request: Request) {
 
     const speciesList: Species[] =
       selectedSpecies === 'ALL'
-        ? COMMODITY_LIST.map((commodity) => commodity.code)
+        ? FORECAST_COMMODITIES.map((commodity) => commodity.code)
         : [selectedSpecies as Species];
 
     // If LIVE_MARINE_API is active, fetch free 7-day Open-Meteo Marine + Astronomical Lunar telemetry
@@ -365,11 +371,8 @@ export async function GET(request: Request) {
 
     const iceMultiplierLabel =
       selectedSpecies === 'ALL'
-        ? 'Product-specific settings (POC examples included)'
+        ? 'Product-specific settings'
         : `${getCommodity(selectedSpecies).iceMultiplier.toFixed(1)}x`;
-    const demoProfilesIncluded = speciesList
-      .filter((species) => getCommodity(species).demoOnly)
-      .map((species) => getCommodity(species).name);
 
     const firstLive =
       preset === 'LIVE_MARINE_API' ? liveMarineMap[munisToProcess[0]]?.[0] : undefined;
@@ -381,7 +384,6 @@ export async function GET(request: Request) {
         isGaleWarningOverride,
         latestDate,
         iceMultiplierLabel,
-        demoProfilesIncluded,
         liveTelemetry: firstLive
           ? {
               source: firstLive.source,

@@ -170,7 +170,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
       { text: 'Target Corridor: ', options: { bold: true, color: '7DD3FC' } },
       { text: 'Northern Negros Occidental (E.B. Magalona, Silay City, Victorias City, Cadiz City)\n', options: { color: WHITE } },
       { text: 'Target Commodities: ', options: { bold: true, color: '7DD3FC' } },
-      { text: 'Blue Swimming Crab & Oyster, plus POC demo examples: Milkfish, Tilapia, and Shrimp/Prawn', options: { color: WHITE } },
+      { text: 'Blue Swimming Crab, Oyster, Milkfish, Tilapia, and Shrimp/Prawn', options: { color: WHITE } },
     ],
     {
       x: 1.05,
@@ -182,7 +182,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
       fontFace: 'Calibri',
     }
   );
-  s.addNotes('Introduce AquaTrace as a DOST-aligned Proof of Concept. Milkfish, tilapia, and shrimp are presentation examples with illustrative, unvalidated settings.');
+  s.addNotes('Introduce AquaTrace as a DOST-aligned Proof of Concept. All five products can be logged and tracked; forecast profiles are currently configured for crab and oyster only.');
 }
 
 // ==================== SLIDE 2: PROBLEM STATEMENT ====================
@@ -291,7 +291,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
   );
 
   addFooter(s, 3);
-  s.addNotes('Explain the crab and oyster example settings. Milkfish, tilapia, and shrimp profiles are POC-only and their settings are illustrative, not validated.');
+  s.addNotes('Explain the configured crab and oyster forecast profiles. Milkfish, tilapia, and shrimp remain available for logging and custody but do not yet have forecast profiles.');
 }
 
 // ==================== SLIDE 4: DOST FORM 2B MATHEMATICAL MODEL ====================
@@ -339,8 +339,8 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
     ['Ti', 'Tidal Range Index', '0.85 (Neap Tide)  •  1.00 (Moderate)  •  1.22 (Spring Tide)'],
     ['Lp', 'Lunar Phase Coefficient', '1.18 (Full / New Moon peak crab movement)  •  0.95 (Quarter Moon)'],
     ['Ws', 'PAGASA Weather Severity', '1.05 (Calm)  •  0.80 (Moderate Amihan)  •  0.00 (Gale Override → 0 kg)'],
-    ['Cold-Chain Sizing', 'Ice Slurry, 50L Boxes & Alerts', 'Ice = Catch × 1.5 (Crab), 1.0 (Oyster/demo examples)  |  Boxes = ceil(kg / 25)  |  Simulated alert ≥ 150 kg'],
-    ['POC Demo Profiles', 'Milkfish, Tilapia & Shrimp/Prawn', 'Forecast coefficients and 1.0× ice settings are illustrative placeholders, not validated operational guidance.'],
+    ['Cold-Chain Sizing', 'Ice Slurry, 50L Boxes & Alerts', 'Ice = Catch × 1.5 (Crab), 1.0 (other catalog products)  |  Boxes = ceil(kg / 25)  |  Simulated alert ≥ 150 kg'],
+    ['Forecast Availability', 'Configured Profiles', 'Crab and oyster forecasts are available; milkfish, tilapia, and shrimp remain excluded until profiles are defined.'],
   ];
 
   s.addTable(formulaRows, {
@@ -667,7 +667,7 @@ function addCard(slide, x, y, w, h, accentColor, heading, bodyLines) {
     [
       { text: '• Hardware & Telecom Integration: Connect Semaphore/Twilio SMS gateway and low-cost ESP32 temperature probes inside 50L insulated boxes.\n\n', options: { breakLine: true } },
       { text: '• NAMRIA Harbor Calibration: Import annual Philippine Tide & Current Tables for sub-meter port precision.\n\n', options: { breakLine: true } },
-      { text: '• Multi-Commodity Readiness: Validate and calibrate the Milkfish, Tilapia, and Shrimp demo profiles with domain experts before operational use.', options: { breakLine: true } },
+      { text: '• Additional Forecast Profiles: Develop and validate profiles for milkfish, tilapia, and shrimp before enabling their forecasts.', options: { breakLine: true } },
     ]
   );
 

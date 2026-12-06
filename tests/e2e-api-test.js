@@ -54,9 +54,7 @@ async function testSuite() {
     `${BASE_URL}/api/forecast?species=MILKFISH&municipality=${encodeURIComponent('E.B. Magalona')}`,
     { headers: { Cookie: coopMag.cookie } }
   );
-  assert.strictEqual(milkfishForecastRes.status, 200);
-  const milkfishForecast = await milkfishForecastRes.json();
-  assert(milkfishForecast.data.demoProfilesIncluded.includes('Milkfish'));
+  assert.strictEqual(milkfishForecastRes.status, 422, 'Unprofiled products must not receive forecasts');
   const otherForecastRes = await fetch(
     `${BASE_URL}/api/forecast?species=BLUE_SWIMMING_CRAB&municipality=${encodeURIComponent('Cadiz City')}`,
     { headers: { Cookie: coopMag.cookie } }
@@ -90,7 +88,7 @@ async function testSuite() {
   assert.strictEqual(createdBatch.harvestDate, realToday);
   assert(Number.isFinite(Date.parse(createdBatch.loggedAt)), 'Catch record should include its logged date and time');
 
-  const demoCatchRes = await fetch(`${BASE_URL}/api/batches`, {
+  const milkfishCatchRes = await fetch(`${BASE_URL}/api/batches`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: coopMag.cookie },
     body: JSON.stringify({
@@ -101,10 +99,10 @@ async function testSuite() {
       harvestDate: realToday,
     }),
   });
-  assert.strictEqual(demoCatchRes.status, 201);
-  const demoCatch = (await demoCatchRes.json()).data;
-  assert.strictEqual(demoCatch.iceSlurryKg, 20);
-  assert(demoCatch.notes.includes('POC DEMO'));
+  assert.strictEqual(milkfishCatchRes.status, 201, 'Unprofiled products must remain available for catch logging');
+  const milkfishCatch = (await milkfishCatchRes.json()).data;
+  assert.strictEqual(milkfishCatch.iceSlurryKg, 20);
+  assert(!milkfishCatch.notes.includes('POC DEMO'));
 
   // Offline Sync (2 batches + idempotent duplicate test)
   const offlineCatches = [
@@ -338,6 +336,7 @@ async function testSuite() {
   assert(spData.measuredBatchCount >= 1);
   assert(spData.observedSpoiledKg >= 3.2);
   assert(spData.observedSpoilageRatePct >= 0);
+  assert(spData.syntheticAssessmentCount > 0, 'Seeded synthetic receipt assessments should be identified in analytics');
   assert.strictEqual(spData.aquaTraceRatePct, undefined);
   assert.strictEqual(spData.municipalDistribution.length, 4);
   const magalonaData = spData.municipalDistribution.find((entry) => entry.municipality === 'E.B. Magalona');

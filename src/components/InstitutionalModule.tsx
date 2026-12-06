@@ -58,6 +58,7 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
     gradeAComplianceRate: number;
     receivedBatchCount: number;
     measuredBatchCount: number;
+    syntheticAssessmentCount: number;
     assessmentCoveragePct: number | null;
     assessedVolumeKg: number;
     observedSpoiledKg: number;
@@ -339,11 +340,21 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
         )}
       </div>
 
+      {analyticsData && analyticsData.syntheticAssessmentCount > 0 && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+          <strong>Synthetic sample data:</strong> {analyticsData.syntheticAssessmentCount} seeded receipt assessments are generated examples, not measurements from a plant. Do not treat these values as actual loss rates or a baseline.
+        </div>
+      )}
+
       {/* Receipt Assessment KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-            <span>Reported spoilage rate</span>
+            <span>
+              {analyticsData?.syntheticAssessmentCount
+                ? 'Reported / simulated spoilage rate'
+                : 'Reported spoilage rate'}
+            </span>
             <TrendingDown className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="flex items-baseline gap-2">
@@ -360,7 +371,11 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
 
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-            <span>Reported spoiled / rejected</span>
+            <span>
+              {analyticsData?.syntheticAssessmentCount
+                ? 'Reported / simulated spoiled / rejected'
+                : 'Reported spoiled / rejected'}
+            </span>
             <ShieldCheck className="w-4 h-4 text-ocean-600" />
           </div>
           <div className="flex items-baseline gap-2">
@@ -423,7 +438,9 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
               <span>Plant Receipt Assessments (Last 14 Days)</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Plant QA records intake weights and inspection notes. Rates use plant-reported spoiled/rejected kg ÷ landed kg from assessed batches; entries are not independently verified, and dates without assessments are omitted.
+              {analyticsData?.syntheticAssessmentCount
+                ? 'Includes seeded synthetic examples, clearly marked above. These values are not plant measurements; dates without assessments are omitted.'
+                : 'Plant QA records intake weights and inspection notes. Rates use plant-reported spoiled/rejected kg ÷ landed kg from assessed batches; entries are not independently verified, and dates without assessments are omitted.'}
             </p>
           </div>
         </div>
@@ -454,7 +471,9 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
                 <Bar
                   dataKey="observedSpoiledKg"
-                  name="Plant-reported spoiled / rejected"
+                  name={analyticsData.syntheticAssessmentCount > 0
+                    ? 'Reported / simulated spoiled / rejected'
+                    : 'Plant-reported spoiled / rejected'}
                   fill="#ef4444"
                   radius={[4, 4, 0, 0]}
                 />
@@ -494,14 +513,16 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
                 <th className="py-2.5 px-3">Batches</th>
                 {COMMODITY_LIST.map((commodity) => (
                   <th key={commodity.code} className="py-2.5 px-3">
-                    {commodity.name} {commodity.demoOnly ? '(POC demo, kg)' : '(kg)'}
+                    {commodity.name} (kg)
                   </th>
                 ))}
                 <th className="py-2.5 px-3">Total Landed (kg)</th>
                 <th className="py-2.5 px-3">Corridor Share</th>
                 <th className="py-2.5 px-3">Grade A Pass</th>
                 <th className="py-2.5 px-3">Assessed batches</th>
-                <th className="py-2.5 px-3">Reported spoiled (kg)</th>
+                <th className="py-2.5 px-3">
+                  Reported spoiled {analyticsData?.syntheticAssessmentCount ? '(incl. synthetic samples)' : ''} (kg)
+                </th>
                 <th className="py-2.5 px-3 text-right">Reported loss rate</th>
               </tr>
             </thead>

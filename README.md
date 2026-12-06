@@ -18,11 +18,11 @@
 - **Target Marine Commodities:**
   - **Blue Swimming Crab** (*Portunus pelagicus*) — Local: *Kasag*
   - **Oyster** (*Crassostrea iredalei*) — Local: *Talaba*
-  - **Milkfish** (*Chanos chanos*) — Local: *Bangus* — POC demo profile
-  - **Tilapia** (*Oreochromis* spp.) — POC demo profile
-  - **Shrimp / Prawn** (*Penaeus* spp.) — Local: *Pasayan* — POC demo profile
+  - **Milkfish** (*Chanos chanos*) — Local: *Bangus*
+  - **Tilapia** (*Oreochromis* spp.)
+  - **Shrimp / Prawn** (*Penaeus* spp.) — Local: *Pasayan*
 
-Milkfish, tilapia, and shrimp are presentation examples only. Their forecast weights and handling settings are illustrative placeholders, not validated operational guidance.
+All five products are available for catch logging and custody tracking. Forecasts are currently configured for blue swimming crab and oyster; milkfish, tilapia, and shrimp are excluded until product-specific forecast profiles are defined. Their current ice setting remains a catalog estimate and should be confirmed against receiving-plant procedures before operational use.
 
 ---
 
@@ -50,15 +50,13 @@ Where:
 - $\alpha, \beta, \gamma$ = Commodity Calibration Weights:
   - **Blue Swimming Crab (*Portunus pelagicus*):** $\alpha = 1.0, \beta = 1.05, \gamma = 1.0$
   - **Oyster (*Crassostrea iredalei*):** $\alpha = 1.0, \beta = 0.92, \gamma = 1.0$
-  - **Milkfish, Tilapia, and Shrimp:** $\alpha = \beta = \gamma = 1.0$ for demonstration only; these values are not calibrated.
-
-The shared tide, lunar, and weather factors are retained to demonstrate the POC workflow. Their suitability for each commodity has not been validated.
+Forecasts are currently available only for blue swimming crab and oyster. Other products remain available for logging and custody but do not have configured forecast profiles. The shared tide, lunar, and weather factors should be validated against operational data before forecasts are used for planning.
 
 ### Cold-Chain Readiness & Ice-Slurry Formulas (MSME Operations)
 - **Required Ice Slurry (kg):**
   - Blue Swimming Crabs: $\text{Projected Yield (kg)} \times 1.5$
   - Oysters: $\text{Projected Yield (kg)} \times 1.0$
-  - Milkfish, tilapia, and shrimp: $\text{Projected Yield (kg)} \times 1.0$ as illustrative demo settings only
+  - Other catalog products currently use a $1.0$ catch-weight ratio for batch ice estimates; confirm the receiving plant's handling procedure before operational use.
 - **Standard 50L Insulated Cold Boxes Needed:**
   $$\lceil \text{Projected Yield (kg)} / 25 \rceil$$
 - **Dispatch Lead-Time Alert:**
@@ -94,7 +92,7 @@ The shared tide, lunar, and weather factors are retained to demonstrate the POC 
 ```
 
 - **Framework:** Next.js 14.2 (App Router) with TypeScript & Tailwind CSS.
-- **Database:** SQLite via Prisma ORM (`prisma/schema.prisma`). Pre-seeded with 30 days of sample Northern Negros catch batches and environmental scenarios (`prisma/seed.js`); demo-product rows are explicitly marked as POC examples.
+- **Database:** SQLite via Prisma ORM (`prisma/schema.prisma`). Pre-seeded with 30 days of sample Northern Negros catch batches, environmental scenarios, and clearly marked synthetic receipt assessments (`prisma/seed.js`).
 - **Offline Storage:** Browser `IndexedDB` (`idb` library) for landing dock areas with zero cellular reception, paired with an auto-sync queue.
 - **Charts & QR Codes:** `recharts` for 7-day predictive yield curves and 14-day plant-reported receipt assessment charts; `qrcode.react` for scannable digital passport batch tickets.
 
@@ -104,13 +102,13 @@ The shared tide, lunar, and weather factors are retained to demonstrate the POC 
 
 ### 1. Cooperative Edition (Fisherfolk & Landing Dock Officers)
 - **Bilingual Interface:** Instant English / Hiligaynon toggle (*"Log Catch"* / *"I-rekord ang Dakop"*, *"Offline Queue"* / *"Naka-save Offline"*).
-- **Catch Logging Form:** Select a catalog commodity, enter net weight (kg), landing dock, fisherfolk/boat, quality grade, and cold-chain details. Milkfish, tilapia, and shrimp are selectable POC examples with visible illustrative-setting warnings.
+- **Catch Logging Form:** Select a catalog commodity, enter net weight (kg), landing dock, fisherfolk/boat, quality grade, and cold-chain details. All five catalog products can be logged and tracked through custody.
 - **Offline-First Mode:** Toggle between Online and Offline. In offline mode, catches are saved to browser `IndexedDB`. When reconnected, a 1-click sync pushes catches to the SQLite database without duplicate tickets.
 - **Scannable QR Ticket:** Official DOST AquaTrace batch label with embedded digital passport, dock origin, and verification hash.
 
 ### 2. MSME Cold-Chain Edition (Seafood Processing Plants)
 - **PAGASA Gale Warning Switch:** Emergency switch that immediately drops forecast yield to 0 kg ($W_s = 0.00$), triggers flashing coastal hazard banners, and logs emergency SMS alerts.
-- **7-Day Harvest Yield Forecast:** Interactive chart comparing landings vs. predicted yield by commodity and municipality. POC demo profiles are identified and are not validated operational forecasts.
+- **7-Day Harvest Yield Forecast:** Interactive chart comparing landings vs. predicted yield by commodity and municipality. The forecast filters include only products with configured profiles; milkfish, tilapia, and shrimp remain excluded until profiles are defined.
 - **Cold-Chain Readiness Card:** Real-time computation of required ice slurry (kg), 50L cold boxes, and refrigerated van capacity.
 - **Interactive QR Batch Scanner & Chain-of-Custody Ledger:** Inspect any batch, advance stage (`Landed` $\to$ `Pre-Chilled` $\to$ `In-Transit` $\to$ `Received at Plant`), record temperature logs ($^\circ\text{C}$), and verify ice condition.
 - **Plant Receipt Assessment:** At receipt, record inspected spoiled/rejected kilograms and an inspection note. The assessment is linked to the receiving audit entry; older batches without one remain unmeasured.
@@ -147,3 +145,12 @@ npm run build && npm start
 ```
 
 Open `http://localhost:3000` in your web browser.
+
+For an existing demo database, preview and then add only clearly marked synthetic receipt assessments without clearing existing records:
+
+```bash
+npm run seed:demo-assessments
+npm run seed:demo-assessments -- --apply
+```
+
+These sample assessments populate the receipt chart for presentation only; they are not actual plant measurements or evidence of a real loss rate.

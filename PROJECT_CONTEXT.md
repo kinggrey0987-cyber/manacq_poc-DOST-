@@ -5,8 +5,8 @@
 - **Program Alignment:** DOST-PCAARRD (Marine & Aquaculture Products) & DOST-PCIEERD (Food Processing & AI/ICT Solutions for MSMEs)
 - **Proponent:** Rieny P. Hulleza (BSIS-4A, Carlos Hilado Memorial State University - Talisay Campus)
 - **Target Geographic Scope:** Northern Negros Occidental Coastal Corridor — E.B. Magalona, Silay City, Victorias City, and Cadiz City.
-- **Target Commodities:** Blue Swimming Crab (*Portunus pelagicus*) and Oyster (*Crassostrea iredalei*), plus POC demo examples Milkfish (*Chanos chanos*), Tilapia (*Oreochromis* spp.), and Shrimp/Prawn (*Penaeus* spp.).
-- **Demo Profile Notice:** Milkfish, tilapia, and shrimp coefficients and ice settings are illustrative placeholders, not validated handling or forecast guidance.
+- **Target Commodities:** Blue Swimming Crab (*Portunus pelagicus*), Oyster (*Crassostrea iredalei*), Milkfish (*Chanos chanos*), Tilapia (*Oreochromis* spp.), and Shrimp/Prawn (*Penaeus* spp.).
+- **Forecast Availability:** All five products support catch logging and custody tracking. Forecast profiles are currently configured only for blue swimming crab and oyster; the other products are excluded until profiles are defined.
 
 ## 2. Institutional Cooperatives & Processing MSMEs
 ### Cooperatives
@@ -28,9 +28,9 @@ Where:
 - $T_i$ = Tidal Range Index (`0.85` Neap Tide, `1.00` Moderate Tide, `1.22` Spring Tide).
 - $L_p$ = Lunar Phase Coefficient (`1.18` New/Full Moon peak crab movement, `0.95` Quarter Moon).
 - $W_s$ = PAGASA Coastal Weather Severity (`1.05` Calm/Fair, `0.80` Moderate Habagat/Amihan, `0.00` Gale/Storm Warning Override).
-- $\alpha, \beta, \gamma$ = Commodity settings (Crab: $\alpha=1.0, \beta=1.05, \gamma=1.0$; Oyster: $\alpha=1.0, \beta=0.92, \gamma=1.0$; POC demo products: all 1.0, illustrative only).
+- $\alpha, \beta, \gamma$ = Configured commodity forecast settings (Crab: $\alpha=1.0, \beta=1.05, \gamma=1.0$; Oyster: $\alpha=1.0, \beta=0.92, \gamma=1.0$). No forecast coefficients are configured for milkfish, tilapia, or shrimp.
 
 ### Cold-Chain Readiness & Ice-Slurry Formulas
-- Required Ice Slurry (kg): $\text{Projected Catch (kg)} \times 1.5$ (Crab), $\times 1.0$ (Oyster), or illustrative $\times 1.0$ (POC demo products).
+- Required Ice Slurry (kg): $\text{Projected Catch (kg)} \times 1.5$ (Crab) or $\times 1.0$ (Oyster). Other catalog products currently use a $1.0$ catch-weight ratio for batch ice estimates; confirm the receiving plant's handling procedure before operational use.
 - Standard 50L Insulated Cold Boxes: $\lceil \text{Projected Catch (kg)} / 25 \rceil$.
 - Dispatch Lead-Time Alert: Logs a simulated SMS + dashboard alert to partnered MSMEs when projected volume exceeds 150 kg; it does not transmit messages through an SMS carrier.

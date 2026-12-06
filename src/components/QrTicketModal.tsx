@@ -39,7 +39,6 @@ export const QrTicketModal: React.FC<QrTicketModalProps> = ({
     system: 'AquaTrace-DOST',
     batchCode: batch.batchCode,
     species: batch.species,
-    demoOnly: commodity.demoOnly,
     weightKg: batch.weightKg,
     grade: batch.grade,
     dockMunicipality: batch.dockMunicipality,
@@ -112,11 +111,6 @@ export const QrTicketModal: React.FC<QrTicketModalProps> = ({
                 <p className="text-xs italic text-slate-500 font-serif">
                   {commodity.scientificName}
                 </p>
-                {commodity.demoOnly && (
-                  <p className="mt-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-900">
-                    POC DEMO — handling and forecast settings are illustrative, not validated for operational use.
-                  </p>
-                )}
               </div>
 
               <div className="grid grid-cols-2 gap-2 pt-1">

@@ -1,5 +1,6 @@
 const { PrismaClient } = require('@prisma/client');
 const crypto = require('crypto');
+const { seedDemoReceiptAssessments } = require('./seed-demo-receipt-assessments');
 const prisma = new PrismaClient();
 
 function hashPassword(plain) {
@@ -78,8 +79,7 @@ const MSMES = [
   },
 ];
 
-// Illustrative POC profiles only; validate handling ratios before operational use.
-const DEMO_ICE_MULTIPLIERS = {
+const SEED_ICE_MULTIPLIERS = {
   BLUE_SWIMMING_CRAB: 1.5,
   OYSTER: 1.0,
   MILKFISH: 1.0,
@@ -349,9 +349,8 @@ async function main() {
     activeIndex++;
     const coop = createdCoops[cfg.coopCode];
     const msme = createdMsmes[cfg.msmeCode];
-    const iceMultiplier = DEMO_ICE_MULTIPLIERS[cfg.species];
-    if (iceMultiplier === undefined) throw new Error(`Missing demo ice profile for ${cfg.species}.`);
-    const isDemoExample = ['MILKFISH', 'TILAPIA', 'SHRIMP'].includes(cfg.species);
+    const iceMultiplier = SEED_ICE_MULTIPLIERS[cfg.species];
+    if (iceMultiplier === undefined) throw new Error(`Missing seed ice setting for ${cfg.species}.`);
     const iceSlurryKg = parseFloat((cfg.weightKg * iceMultiplier).toFixed(1));
     const coldBoxes = Math.ceil(cfg.weightKg / 25);
 
@@ -376,9 +375,7 @@ async function main() {
         loggedAt,
         syncedFromOffline: (activeIndex % 3 === 0),
         temperatureC: cfg.tempC,
-        notes: isDemoExample
-          ? `POC DEMO sample for ${cfg.species}; example handling settings are not validated for operational use.`
-          : `Active test batch #${activeIndex} for cold-chain verification.`,
+        notes: `Active sample batch #${activeIndex} for cold-chain verification.`,
         harvestDate: todayStr,
       },
     });
@@ -399,12 +396,10 @@ async function main() {
                  `${msme.name} Quality Officer`,
           location: st === 'RECEIVED' ? msme.name : coop.landingDock,
           temperatureC: st === 'LANDED' ? 4.5 : (st === 'PRE_CHILLED' ? 2.2 : (st === 'IN_TRANSIT' ? 2.5 : 1.8)),
-          iceCondition: `${st === 'LANDED' ? 'Initial Slurry Immersion' :
+          iceCondition: st === 'LANDED' ? 'Initial Slurry Immersion' :
                         st === 'PRE_CHILLED' ? 'Continuous Ice Slurry Submersion' :
-                        st === 'IN_TRANSIT' ? '50L Cold Boxes Replenished' : 'Cold Room 2°C Storage'}${isDemoExample ? ' (POC demo example; not validated guidance)' : ''}`,
-          remarks: isDemoExample
-            ? `POC DEMO sample: batch status transitioned to ${st}.`
-            : `Batch status transitioned to ${st}.`,
+                        st === 'IN_TRANSIT' ? '50L Cold Boxes Replenished' : 'Cold Room 2°C Storage',
+          remarks: `Batch status transitioned to ${st}.`,
           timestamp: new Date(loggedAt.getTime() + s * 45 * 60000),
         },
       });
@@ -541,6 +536,8 @@ async function main() {
     });
   }
   console.log('✅ Created 9 RBAC User Accounts (4 Cooperatives, 4 MSMEs, 1 BFAR Region VI)');
+  const syntheticAssessments = await seedDemoReceiptAssessments(prisma);
+  console.log(`✅ Added ${syntheticAssessments.added} synthetic receipt assessments for the presentation chart`);
   console.log('\n🎉 Database Seeding Completed Successfully with Zero Errors!');
 }
 

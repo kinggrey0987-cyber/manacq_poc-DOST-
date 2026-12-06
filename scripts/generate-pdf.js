@@ -65,7 +65,7 @@ doc.font('Helvetica-Bold').text('Target Corridor:', 55, 136);
 doc.font('Helvetica').text('Northern Negros Coastal Corridor (E.B. Magalona, Silay, Victorias, Cadiz)', 155, 136);
 
 doc.font('Helvetica-Bold').text('Target Commodities:', 55, 150);
-doc.font('Helvetica').text('Crab & Oyster, with POC demo examples: Milkfish, Tilapia, Shrimp/Prawn', 155, 150);
+doc.font('Helvetica').text('Blue Swimming Crab, Oyster, Milkfish, Tilapia, Shrimp/Prawn', 155, 150);
 
 // Section 1: Executive Architectural Design
 let curY = drawSectionHeading('1. Executive Architecture & Layered System Design', 184);
@@ -163,7 +163,7 @@ const params = [
   { symbol: 'Ti', name: 'Tidal Range Index', val: '0.85 (Neap) | 1.00 (Moderate) | 1.22 (Spring)', notes: 'Spring tide creates maximum water exchange in Guimaras Strait and Visayan Sea.' },
   { symbol: 'Lp', name: 'Lunar Phase Coefficient', val: '1.18 (Full/New Moon) | 0.95 (Quarter Moon)', notes: 'Full and New moon phases trigger nocturnal foraging and molting cycles in crabs.' },
   { symbol: 'Ws', name: 'PAGASA Weather Severity', val: '1.05 (Calm/Fair) | 0.80 (Amihan) | 0.00 (Gale)', notes: 'Ws = 0.00 halts forecast yield and adds a simulated alert to the outbox.' },
-  { symbol: 'alpha, beta, gamma', name: 'Commodity Settings', val: 'Crab: [1.0, 1.05, 1.0] | Oyster: [1.0, 0.92, 1.0] | POC demos: [1.0, 1.0, 1.0]', notes: 'Milkfish, tilapia, and shrimp settings are illustrative, not field-validated.' },
+  { symbol: 'alpha, beta, gamma', name: 'Forecast Profiles', val: 'Crab: [1.0, 1.05, 1.0] | Oyster: [1.0, 0.92, 1.0]', notes: 'Forecasts are configured for crab and oyster only.' },
 ];
 
 doc.rect(45, p2Y, 522, 16).fill('#0f172a');
@@ -191,7 +191,7 @@ p2Y += 16;
 
 doc.rect(45, p2Y, 522, 54).fillAndStroke(C_LIGHT, C_BORDER);
 doc.fillColor(C_DARK).font('Helvetica').fontSize(8);
-doc.text('• Ice slurry = catch * 1.5 (Crab), * 1.0 (Oyster), or illustrative * 1.0 (POC demos)', 55, p2Y + 8);
+doc.text('• Ice slurry estimate = catch * 1.5 (Crab) or * 1.0 (other catalog products)', 55, p2Y + 8);
 doc.text('• Standard 50L Insulated Cold Boxes Needed = ceil( Projected Catch (kg) / 25 )', 55, p2Y + 22);
 doc.text('• Dispatch threshold >= 150 kg logs a simulated alert; no SMS carrier transmission occurs', 55, p2Y + 36);
 

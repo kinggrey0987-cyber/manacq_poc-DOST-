@@ -27,6 +27,7 @@ export async function GET() {
     let totalVolumeKg = 0;
     let receivedBatchCount = 0;
     let measuredBatchCount = 0;
+    let syntheticAssessmentCount = 0;
     let assessedVolumeKg = 0;
     let observedSpoiledKg = 0;
 
@@ -103,6 +104,9 @@ export async function GET() {
       }
 
       const spoiledKg = receiptAssessment.spoiledKg;
+      if (receiptAssessment.spoilageReason?.startsWith('[SYNTHETIC SAMPLE]')) {
+        syntheticAssessmentCount += 1;
+      }
       const assessmentDate = receiptAssessment.timestamp.toLocaleDateString('en-CA', {
         timeZone: 'Asia/Manila',
       });
@@ -185,6 +189,7 @@ export async function GET() {
         gradeAComplianceRate: Number(gradeAComplianceRate.toFixed(1)),
         receivedBatchCount,
         measuredBatchCount,
+        syntheticAssessmentCount,
         assessmentCoveragePct:
           receivedBatchCount > 0 ? Number(((measuredBatchCount / receivedBatchCount) * 100).toFixed(1)) : null,
         assessedVolumeKg: Number(assessedVolumeKg.toFixed(1)),

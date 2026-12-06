@@ -96,6 +96,10 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
   } | null>(null);
 
   useEffect(() => {
+    if (!getCommodity(species).forecastReady) {
+      setDockForecast(null);
+      return;
+    }
     if (isOfflineMode) return;
     let cancelled = false;
     fetch(`/api/forecast?species=${species}&municipality=${encodeURIComponent(assignedMuni)}`)
@@ -274,28 +278,18 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                     <div className="min-w-0">
                       <span className="font-extrabold block text-xs">
                         {lang === 'en' ? commodity.name : commodity.localName}
-                        {commodity.demoOnly && (
-                          <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] text-amber-900">
-                            POC DEMO
-                          </span>
-                        )}
                       </span>
                       <span className="text-[11px] text-slate-500 italic block font-serif">
                         {commodity.scientificName}
                       </span>
                       <span className="text-[10px] text-ocean-700 font-semibold block mt-0.5">
-                        {commodity.demoOnly ? 'Illustrative ice setting' : 'Ice setting'}:{' '}
+                        Ice setting:{' '}
                         {commodity.iceMultiplier.toFixed(1)} kg per kg catch
                       </span>
                     </div>
                   </button>
                 ))}
               </div>
-              {selectedCommodity.demoOnly && (
-                <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-[10px] font-semibold text-amber-900">
-                  Demo profile only: handling ratio and forecast coefficients are illustrative, not validated for operational use.
-                </p>
-              )}
             </div>
 
             {/* Weight Input & Dynamic Ice-Slurry Preview */}
@@ -480,7 +474,11 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
               </span>
             </div>
 
-            {isGaleWarning ? (
+            {!selectedCommodity.forecastReady ? (
+              <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600">
+                Forecasting is not configured for {selectedCommodity.name} yet. Catch logging and custody tracking remain available.
+              </p>
+            ) : isGaleWarning ? (
               <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-900">
                 <p className="font-extrabold text-xs">
                   {lang === 'en'
@@ -687,9 +685,6 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       <span className="font-semibold text-slate-800">
                         {commodity.icon} {commodity.localName}
-                        {commodity.demoOnly && (
-                          <span className="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[9px] text-amber-900">DEMO</span>
-                        )}
                       </span>
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap">

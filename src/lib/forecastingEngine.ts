@@ -49,6 +49,9 @@ export function computeHarvestForecast(params: ComputeForecastParams): ForecastR
   } = params;
 
   const commodity = getCommodity(species);
+  if (!commodity.forecastReady || !commodity.forecastWeights) {
+    throw new Error(`Forecast profile is not configured for ${commodity.name}.`);
+  }
   const config = commodity.forecastWeights;
   const wmaCatch = calculateWMA(historical7DayDailyCatches);
 
@@ -90,10 +93,6 @@ export function computeHarvestForecast(params: ComputeForecastParams): ForecastR
   } else {
     notes = `Standard operational conditions (${tideType}, ${lunarPhase}). Normal cold-chain staging.`;
   }
-  if (commodity.demoOnly) {
-    notes = `POC DEMO PROFILE: Forecast and ice settings are illustrative, not approved operational guidance. ${notes}`;
-  }
-
   return {
     date,
     municipality,
@@ -109,7 +108,6 @@ export function computeHarvestForecast(params: ComputeForecastParams): ForecastR
     alpha: config.alpha,
     beta: config.beta,
     gamma: config.gamma,
-    demoOnlyProfile: commodity.demoOnly,
     predictedYieldKg,
     requiredIceSlurryKg,
     coldBoxes50LNeeded,

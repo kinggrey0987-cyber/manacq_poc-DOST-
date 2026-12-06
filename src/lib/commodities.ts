@@ -8,19 +8,17 @@ export interface CommodityDefinition {
   icon: string;
   category: 'CRUSTACEAN' | 'MOLLUSK' | 'FISH' | 'OTHER';
   iceMultiplier: number;
-  forecastWeights: {
+  forecastWeights?: {
     alpha: number;
     beta: number;
     gamma: number;
   };
   defaultNotes: string;
   forecastReady: boolean;
-  demoOnly: boolean;
 }
 
 /**
- * Keep product-specific rules in one place. Mark presentation-only entries
- * demoOnly until their handling and forecast settings have been validated.
+ * Keep product-specific handling settings and forecast availability in one place.
  */
 export const COMMODITIES: Record<Species, CommodityDefinition> = {
   BLUE_SWIMMING_CRAB: {
@@ -34,7 +32,6 @@ export const COMMODITIES: Record<Species, CommodityDefinition> = {
     forecastWeights: { alpha: 1.0, beta: 1.05, gamma: 1.0 },
     defaultNotes: 'Inspect shell firmness and claws; chill immediately after landing.',
     forecastReady: true,
-    demoOnly: false,
   },
   OYSTER: {
     code: 'OYSTER',
@@ -47,7 +44,6 @@ export const COMMODITIES: Record<Species, CommodityDefinition> = {
     forecastWeights: { alpha: 1.0, beta: 0.92, gamma: 1.0 },
     defaultNotes: 'Check shell integrity and keep cultured oyster clusters clean.',
     forecastReady: true,
-    demoOnly: false,
   },
   MILKFISH: {
     code: 'MILKFISH',
@@ -57,10 +53,8 @@ export const COMMODITIES: Record<Species, CommodityDefinition> = {
     icon: '🐟',
     category: 'FISH',
     iceMultiplier: 1.0,
-    forecastWeights: { alpha: 1.0, beta: 1.0, gamma: 1.0 },
-    defaultNotes: 'POC DEMO example. Confirm the inspection and handling protocol before operational use.',
-    forecastReady: true,
-    demoOnly: true,
+    defaultNotes: "Record the landing condition and follow the receiving plant's handling procedure.",
+    forecastReady: false,
   },
   TILAPIA: {
     code: 'TILAPIA',
@@ -70,10 +64,8 @@ export const COMMODITIES: Record<Species, CommodityDefinition> = {
     icon: '🐟',
     category: 'FISH',
     iceMultiplier: 1.0,
-    forecastWeights: { alpha: 1.0, beta: 1.0, gamma: 1.0 },
-    defaultNotes: 'POC DEMO example. Confirm the inspection and handling protocol before operational use.',
-    forecastReady: true,
-    demoOnly: true,
+    defaultNotes: "Record the landing condition and follow the receiving plant's handling procedure.",
+    forecastReady: false,
   },
   SHRIMP: {
     code: 'SHRIMP',
@@ -83,14 +75,13 @@ export const COMMODITIES: Record<Species, CommodityDefinition> = {
     icon: '🦐',
     category: 'CRUSTACEAN',
     iceMultiplier: 1.0,
-    forecastWeights: { alpha: 1.0, beta: 1.0, gamma: 1.0 },
-    defaultNotes: 'POC DEMO example. Confirm the inspection and handling protocol before operational use.',
-    forecastReady: true,
-    demoOnly: true,
+    defaultNotes: "Record the landing condition and follow the receiving plant's handling procedure.",
+    forecastReady: false,
   },
 };
 
 export const COMMODITY_LIST = Object.values(COMMODITIES);
+export const FORECAST_COMMODITIES = COMMODITY_LIST.filter((commodity) => commodity.forecastReady);
 
 export function getCommodity(code: string): CommodityDefinition {
   const commodity = COMMODITIES[code as Species];
