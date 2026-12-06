@@ -113,3 +113,5 @@ AQUATRACE_TECH_STACK_SPECIFICATION.pdf
 AQUATRACE_DOST_POC_PRESENTATION.pptx
 implementation_plan.md
 tests/e2e-api-test.js
+AQUATRACE_POC_EXPLAINER.pdf
+scripts/generate-poc-explainer.js
