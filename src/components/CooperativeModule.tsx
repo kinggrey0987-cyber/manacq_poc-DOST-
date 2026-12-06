@@ -131,6 +131,12 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
   const selectedCommodity = getCommodity(species);
   const estimatedSlurryKg = (numericWeight * selectedCommodity.iceMultiplier).toFixed(1);
   const estimatedBoxes = Math.ceil(numericWeight / 25) || 0;
+  const harvestDate = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 
   const handleSubmitCatch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,7 +152,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
       boatId: selectedBoat,
       dockMunicipality: assignedMuni,
       notes,
-      harvestDate: new Date().toISOString().split('T')[0],
+      harvestDate,
     };
 
     try {
@@ -652,6 +658,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
             <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
               <tr>
                 <th className="py-2.5 px-3">{t.colBatch}</th>
+                <th className="py-2.5 px-3">{t.catchDateTimeHeader}</th>
                 <th className="py-2.5 px-3">{t.colCommodity}</th>
                 <th className="py-2.5 px-3">{t.colWeight}</th>
                 <th className="py-2.5 px-3">{t.colBoat}</th>
@@ -666,7 +673,7 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
             <tbody className="divide-y divide-slate-100">
               {filteredBatches.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-8 text-center text-slate-400">
+                  <td colSpan={11} className="py-8 text-center text-slate-400">
                     No catch records found matching your filters.
                   </td>
                 </tr>
@@ -680,6 +687,17 @@ export const CooperativeModule: React.FC<CooperativeModuleProps> = ({
                           offline
                         </span>
                       )}
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap text-slate-700">
+                      <div>{t.harvestDateLabel}: {batch.harvestDate}</div>
+                      <div className="text-[10px] text-slate-400">
+                        {t.loggedAtLabel}:{' '}
+                        {new Date(batch.loggedAt).toLocaleString('en-PH', {
+                          timeZone: 'Asia/Manila',
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        })}
+                      </div>
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       <span className="font-semibold text-slate-800">

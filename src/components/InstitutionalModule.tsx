@@ -24,7 +24,6 @@ import {
   Search,
   Send,
   Filter,
-  CheckCircle2,
   Sun,
   Moon,
   ShieldAlert,
@@ -184,7 +183,7 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
         onSimulationUpdated(preset, Boolean(json.isGaleWarning));
         setWeatherFeedback(
           json.isGaleWarning
-            ? 'PAGASA Gale Warning #3 Broadcasted! MSME forecasts halted to 0.0 kg and emergency SMS alerts sent to all 4 cooperatives & plants.'
+          ? 'PAGASA Gale Warning #3 simulated. MSME forecasts halted to 0.0 kg and demo SMS alert records created for cooperatives and plants.'
             : `Corridor weather advisory updated to ${preset}. Normal DOST Form 2B forecasting active.`
         );
         fetchSmsLogs();
@@ -530,7 +529,7 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
               <span>{t.smsOutboxTitle}</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Live audit trail of automated emergency warnings, MSME dispatch lead-time alerts, and intake confirmations.
+              Demo audit log for weather alerts, batch intake, thermal breaches, and receipt confirmations. Entries are not sent through an SMS carrier.
             </p>
           </div>
 
@@ -582,8 +581,8 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
                 <th className="py-2.5 px-3">Lang</th>
                 <th className="py-2.5 px-3">Message Body</th>
                 <th className="py-2.5 px-3">Batch Code</th>
-                <th className="py-2.5 px-3">Timestamp</th>
-                <th className="py-2.5 px-3 text-right">Status</th>
+                <th className="py-2.5 px-3">Logged at</th>
+                <th className="py-2.5 px-3 text-right">Delivery</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -623,9 +622,8 @@ export const InstitutionalModule: React.FC<InstitutionalModuleProps> = ({
                       })}
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap text-right">
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                        <CheckCircle2 className="w-3 h-3" />
-                        Delivered
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                        Simulated · not sent
                       </span>
                     </td>
                   </tr>

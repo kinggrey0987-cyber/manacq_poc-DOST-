@@ -61,7 +61,8 @@ export default function HomePage() {
     if (!user) return;
     try {
       setPageLoading(true);
-      const res = await fetch('/api/batches');
+      const batchQuery = user.role === 'MSME_OPERATOR' ? '?limit=500' : '';
+      const res = await fetch(`/api/batches${batchQuery}`);
       let serverBatches: CatchBatchItem[] = [];
       if (res.ok) {
         const json = await res.json();

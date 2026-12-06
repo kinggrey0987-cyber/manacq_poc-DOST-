@@ -1,16 +1,17 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CatchBatchItem,
   Species,
   ForecastResult,
   SmsLogItem,
-  BatchStatus,
   SessionUser,
 } from '@/lib/types';
 import { Language, translations } from '@/lib/i18n';
 import { COMMODITY_LIST, getCommodity } from '@/lib/commodities';
+import { getNextBatchStatus } from '@/lib/batchStateMachine';
 import { QrScanner } from './QrScanner';
 import {
   ResponsiveContainer,
@@ -45,6 +46,21 @@ import {
   Moon,
   Sparkles,
 } from 'lucide-react';
+
+const formatAuditTimestamp = (timestamp: string) =>
+  new Date(timestamp).toLocaleString('en-PH', {
+    timeZone: 'Asia/Manila',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
+const getReceiptLog = (batch: CatchBatchItem) => {
+  const receiptLogs = batch.traceLogs?.filter((log) => log.stage === 'RECEIVED') || [];
+  return receiptLogs[receiptLogs.length - 1];
+};
+
+const getReceiptTimestamp = (batch: CatchBatchItem) =>
+  getReceiptLog(batch)?.timestamp || batch.updatedAt || batch.loggedAt;
 
 interface MsmeModuleProps {
   currentUser: SessionUser;
@@ -102,11 +118,14 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
   const [smsLogs, setSmsLogs] = useState<SmsLogItem[]>([]);
 
   // QR Scanner / Batch Inspection state
-  const [selectedBatchId, setSelectedBatchId] = useState<string>(batches[0]?.id || '');
+  const [selectedBatchId, setSelectedBatchId] = useState<string>(
+    batches.find((batch) => batch.status !== 'RECEIVED')?.id || ''
+  );
+  const [viewingReceivedBatchId, setViewingReceivedBatchId] = useState<string>('');
+  const [receivedPage, setReceivedPage] = useState<number>(1);
   const [scanInputCode, setScanInputCode] = useState<string>('');
   const [isCameraActive, setIsCameraActive] = useState<boolean>(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState<boolean>(false);
-  const [advanceStatus, setAdvanceStatus] = useState<BatchStatus>('PRE_CHILLED');
   const [inputTempC, setInputTempC] = useState<string>('2.2');
   const [inputLocation, setInputLocation] = useState<string>('Victorias Cold Chain Staging');
   const [inputIceCondition, setInputIceCondition] = useState<string>('Sub-4°C Seawater Ice Slurry Verified');
@@ -114,7 +133,30 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
   const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
 
   // Active batch for scanner/ledger
-  const activeBatch = batches.find((b) => b.id === selectedBatchId) || batches[0] || null;
+  const activeBatches = batches.filter((batch) => batch.status !== 'RECEIVED');
+  const receivedBatches = batches.filter((batch) => batch.status === 'RECEIVED');
+  const sortedReceivedBatches = [...receivedBatches].sort(
+    (a, b) => new Date(getReceiptTimestamp(b)).getTime() - new Date(getReceiptTimestamp(a)).getTime()
+  );
+  const receivedPageCount = Math.max(1, Math.ceil(sortedReceivedBatches.length / 5));
+  const currentReceivedPage = Math.min(receivedPage, receivedPageCount);
+  const pagedReceivedBatches = sortedReceivedBatches.slice(
+    (currentReceivedPage - 1) * 5,
+    currentReceivedPage * 5
+  );
+  const activeBatch =
+    activeBatches.find((batch) => batch.id === selectedBatchId) || activeBatches[0] || null;
+  const viewingReceivedBatch =
+    receivedBatches.find((batch) => batch.id === viewingReceivedBatchId) || null;
+  const nextStatus = activeBatch ? getNextBatchStatus(activeBatch.status) : null;
+  const nextStatusLabel =
+    nextStatus === 'PRE_CHILLED'
+      ? t.statusPreChilled
+      : nextStatus === 'IN_TRANSIT'
+      ? t.statusInTransit
+      : nextStatus === 'RECEIVED'
+      ? t.statusReceived
+      : null;
 
   // Load Forecast & Simulation state
   const fetchForecast = async () => {
@@ -156,18 +198,14 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
     fetchSmsLogs();
   }, [isGaleWarning, currentPreset, currentUser.id]);
 
-  // Auto-select next logical cold-chain stage when switching active batch
   useEffect(() => {
-    if (!activeBatch) return;
-    if (activeBatch.status === 'LANDED') setAdvanceStatus('PRE_CHILLED');
-    else if (activeBatch.status === 'PRE_CHILLED') setAdvanceStatus('IN_TRANSIT');
-    else setAdvanceStatus('RECEIVED');
-  }, [activeBatch?.id, activeBatch?.status]);
+    setReceivedPage(1);
+  }, [receivedBatches.length]);
 
   // Handle Advancing Status
   const handleAdvanceStatus = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeBatch) return;
+    if (!activeBatch || !nextStatus) return;
 
     setIsUpdatingStatus(true);
     setUpdateFeedback(null);
@@ -177,7 +215,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          status: advanceStatus,
+          status: nextStatus,
           actor: 'Negros MSME Plant QA Manager',
           location: inputLocation,
           temperatureC: parseFloat(inputTempC) || 2.2,
@@ -190,10 +228,10 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
         const json = await res.json();
         setUpdateFeedback(
           json.thermalBreach
-            ? `⚠️ THERMAL BREACH LOGGED: '${advanceStatus}' recorded at ${inputTempC}°C (>4.0°C limit). Automated spoilage risk SMS dispatched.`
+            ? `THERMAL BREACH LOGGED: '${nextStatus}' recorded at ${inputTempC}°C (>4.0°C limit). A simulated alert was recorded; no SMS was sent.`
             : lang === 'en'
-            ? `Cold-chain status successfully advanced to '${advanceStatus}' with verified temperature ${inputTempC}°C!`
-            : `Na-update ang batch! Ang estado subong amo ang '${advanceStatus}' nga may ${inputTempC}°C.`
+            ? `Cold-chain status successfully advanced to '${nextStatus}' with verified temperature ${inputTempC}°C!`
+            : `Na-update ang batch! Ang estado subong amo ang '${nextStatus}' nga may ${inputTempC}°C.`
         );
         onRefreshBatches();
         fetchSmsLogs();
@@ -205,36 +243,41 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
     }
   };
 
-  const handleQrDecoded = (code: string) => {
-    setScanInputCode(code);
+  const inspectBatchCode = (code: string) => {
+    const normalizedCode = code.trim().toLowerCase();
     const found = batches.find(
       (b) =>
-        b.batchCode.toLowerCase() === code.trim().toLowerCase() ||
-        b.id === code.trim()
+        b.batchCode.toLowerCase() === normalizedCode ||
+        b.id.toLowerCase() === normalizedCode
     );
-    if (found) {
-      setSelectedBatchId(found.id);
-      setUpdateFeedback(`📷 QR Scanned: Loaded batch ${found.batchCode} (${found.dockMunicipality})`);
-    } else {
-      setUpdateFeedback(`📷 QR Scanned (${code}), but no matching batch was found in ledger.`);
+
+    if (!found) {
+      setUpdateFeedback(`No batch found matching "${code.trim()}"`);
+      return;
     }
+
+    if (found.status === 'RECEIVED') {
+      setViewingReceivedBatchId(found.id);
+      setUpdateFeedback(
+        `Batch ${found.batchCode} is already received. Its custody history is available in Received Batches below.`
+      );
+      return;
+    }
+
+    setSelectedBatchId(found.id);
+    setUpdateFeedback(`Loaded active batch ${found.batchCode}`);
+  };
+
+  const handleQrDecoded = (code: string) => {
+    setScanInputCode(code);
+    inspectBatchCode(code);
   };
 
   // Handle Search Code
   const handleScanSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (!scanInputCode.trim()) return;
-    const found = batches.find(
-      (b) =>
-        b.batchCode.toLowerCase() === scanInputCode.trim().toLowerCase() ||
-        b.id === scanInputCode.trim()
-    );
-    if (found) {
-      setSelectedBatchId(found.id);
-      setUpdateFeedback(`Loaded batch ${found.batchCode}`);
-    } else {
-      setUpdateFeedback(`No batch found matching "${scanInputCode}"`);
-    }
+    inspectBatchCode(scanInputCode);
   };
 
   const projectedVolume = forecastData?.summary.totalProjectedYieldKg || 0;
@@ -327,12 +370,12 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                 </span>
               </p>
               <p className="mt-1 text-amber-900 leading-relaxed">
-                Projected cooperative harvest volume exceeds the 150 kg threshold. Partnered MSMEs have been alerted 4–8 hours prior to landing to mobilize refrigerated transport and <strong>{forecastData?.summary.totalRequiredIceSlurryKg} kg</strong> of calibrated seawater ice slurry.
+                Projected cooperative harvest volume exceeds the 150 kg threshold. This demo flags the need to prepare refrigerated transport and <strong>{forecastData?.summary.totalRequiredIceSlurryKg} kg</strong> of seawater ice slurry; it does not send an SMS.
               </p>
             </div>
           </div>
           <span className="shrink-0 text-[10px] font-mono bg-white px-2.5 py-1 rounded-lg border border-amber-300 text-amber-800 font-bold">
-            SMS Auto-Dispatched
+            Forecast threshold
           </span>
         </div>
       )}
@@ -583,7 +626,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
 
       {/* End-to-End QR Batch Traceability Scanner & Status Advancement */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Left Column: QR Lookup / 12 Active Batches (6 Cols) */}
+        {/* Left Column: QR Lookup / Active Batches (6 Cols) */}
         <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
           <div className="flex items-center justify-between pb-4 border-b border-slate-100">
             <div>
@@ -638,21 +681,22 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
             </button>
           </form>
 
-          {/* One-Click Batch Selection (12 Active Batches) */}
+          {/* One-Click Batch Selection */}
           <div>
             <label className="block text-[11px] font-bold text-slate-500 mb-1.5 uppercase">
-              Or pick from 12 active batches:
+              Or pick from {activeBatches.length} active batches:
             </label>
             <div className="flex gap-2 overflow-x-auto pb-2">
-              {batches.slice(0, 12).map((b) => (
+              {activeBatches.map((b) => (
                 <button
                   key={b.id}
+                  type="button"
                   onClick={() => {
                     setSelectedBatchId(b.id);
                     setUpdateFeedback(null);
                   }}
                   className={`px-3 py-2 rounded-xl border text-left shrink-0 text-xs transition-all ${
-                    selectedBatchId === b.id
+                    activeBatch?.id === b.id
                       ? 'border-crab-500 bg-crab-50/70 text-crab-950 font-bold shadow-sm'
                       : 'border-slate-200 hover:bg-slate-50 text-slate-700'
                   }`}
@@ -664,6 +708,11 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                   </p>
                 </button>
               ))}
+              {activeBatches.length === 0 && (
+                <p className="text-xs text-slate-500 py-2">
+                  No batches are currently moving through custody. Completed batches are listed below.
+                </p>
+              )}
             </div>
           </div>
 
@@ -717,6 +766,11 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
               </div>
             </div>
           )}
+          {!activeBatch && (
+            <p className="text-xs text-slate-500 rounded-xl border border-dashed border-slate-300 p-4">
+              All batches have reached the received stage. Use the Received Batches section below to view their custody history.
+            </p>
+          )}
         </div>
 
         {/* Right Column: Status Advancement Stepper & Form (6 Cols) */}
@@ -727,7 +781,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
               <span>{t.chainOfCustodyLedger}</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Advance custody: LANDED → PRE_CHILLED → IN_TRANSIT → RECEIVED with live audit logging.
+              Advance in order: LANDED → PRE_CHILLED → IN_TRANSIT → RECEIVED. Each stage records an audit entry.
             </p>
           </div>
 
@@ -764,22 +818,16 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
           )}
 
           {/* Advancement Form */}
-          {activeBatch && (
+          {activeBatch && nextStatus && (
             <form onSubmit={handleAdvanceStatus} className="space-y-4 text-xs pt-2">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Advance To Next Stage:
+                    Next Stage:
                   </label>
-                  <select
-                    value={advanceStatus}
-                    onChange={(e) => setAdvanceStatus(e.target.value as BatchStatus)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-ocean-500"
-                  >
-                    <option value="PRE_CHILLED">2. PRE_CHILLED (Sub-4°C Slurry)</option>
-                    <option value="IN_TRANSIT">3. IN_TRANSIT (50L Insulated Van)</option>
-                    <option value="RECEIVED">4. RECEIVED (Plant Cold Storage 2°C)</option>
-                  </select>
+                  <div className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-slate-800 bg-slate-50">
+                    {nextStatusLabel}
+                  </div>
                 </div>
 
                 <div>
@@ -863,6 +911,17 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
             </form>
           )}
 
+          {activeBatch && !nextStatus && (
+            <p className="text-xs font-semibold text-emerald-800 bg-emerald-50 p-3 rounded-lg border border-emerald-200">
+              This batch has been received at the plant. Its custody journey is complete.
+            </p>
+          )}
+          {!activeBatch && (
+            <p className="text-xs text-slate-500 rounded-xl border border-dashed border-slate-300 p-4">
+              Select an active batch to inspect its custody status and record the next stage.
+            </p>
+          )}
+
           {/* Audit History */}
           {activeBatch?.traceLogs && activeBatch.traceLogs.length > 0 && (
             <div className="pt-3 border-t border-slate-100">
@@ -880,7 +939,7 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                       <div className="flex items-center justify-between">
                         <strong className="text-slate-800 font-bold">{log.stage}</strong>
                         <span className="text-[10px] text-slate-400">
-                          {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {formatAuditTimestamp(log.timestamp)}
                         </span>
                       </div>
                       <p className="text-slate-600 text-[10px]">{log.actor} • {log.location}</p>
@@ -894,6 +953,189 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
         </div>
       </div>
 
+      {/* Completed custody batches */}
+      <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <h3 className="text-base font-extrabold text-slate-800">Received Batches</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Completed batches are kept here and are excluded from the active traceability scanner.
+            </p>
+          </div>
+          <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+            {receivedBatches.length} received
+          </span>
+        </div>
+
+        {receivedBatches.length === 0 ? (
+          <p className="text-xs text-slate-400 py-4 text-center">
+            No batches have reached the received stage yet.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
+                <tr>
+                  <th className="py-2.5 px-3">Batch</th>
+                  <th className="py-2.5 px-3">Commodity</th>
+                  <th className="py-2.5 px-3">Weight</th>
+                  <th className="py-2.5 px-3">Received at</th>
+                  <th className="py-2.5 px-3">Received by</th>
+                  <th className="py-2.5 px-3 text-right">Ledger</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {pagedReceivedBatches.map((batch) => {
+                  const receiptLog = getReceiptLog(batch);
+
+                  return (
+                    <tr key={batch.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-2.5 px-3 font-mono font-bold text-ocean-700 whitespace-nowrap">
+                        {batch.batchCode}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap text-slate-700">
+                        {getCommodity(batch.species).name}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-slate-800">
+                        {batch.weightKg.toFixed(1)} kg
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap text-slate-600">
+                        {receiptLog ? formatAuditTimestamp(receiptLog.timestamp) : 'No receipt audit entry'}
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-600">
+                        {receiptLog?.actor || 'Not recorded'}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap text-right">
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          onClick={() => setViewingReceivedBatchId(batch.id)}
+                          className="px-3 py-1.5 rounded-lg border border-ocean-200 bg-ocean-50 hover:bg-ocean-100 text-ocean-800 font-bold"
+                        >
+                          View
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {sortedReceivedBatches.length > 0 && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-100 pt-4">
+            <p className="text-xs text-slate-500">
+              Showing {(currentReceivedPage - 1) * 5 + 1}–
+              {Math.min(currentReceivedPage * 5, sortedReceivedBatches.length)} of {sortedReceivedBatches.length} received batches
+            </p>
+            <nav aria-label="Received batches pagination" className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={() => setReceivedPage((page) => Math.max(1, page - 1))}
+                disabled={currentReceivedPage === 1}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 enabled:hover:bg-slate-50 disabled:opacity-40"
+              >
+                Previous
+              </button>
+              {Array.from({ length: receivedPageCount }, (_, index) => index + 1).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  aria-current={page === currentReceivedPage ? 'page' : undefined}
+                  onClick={() => setReceivedPage(page)}
+                  className={`min-w-8 px-2.5 py-1.5 rounded-lg border text-xs font-bold ${
+                    page === currentReceivedPage
+                      ? 'border-ocean-600 bg-ocean-600 text-white'
+                      : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {page}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setReceivedPage((page) => Math.min(receivedPageCount, page + 1))}
+                disabled={currentReceivedPage === receivedPageCount}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 enabled:hover:bg-slate-50 disabled:opacity-40"
+              >
+                Next
+              </button>
+            </nav>
+          </div>
+        )}
+      </section>
+
+      {viewingReceivedBatch &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) setViewingReceivedBatchId('');
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="received-batch-ledger-title"
+              className="w-full max-w-3xl max-h-[85vh] overflow-y-auto rounded-2xl bg-white shadow-2xl"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setViewingReceivedBatchId('');
+              }}
+            >
+              <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-4">
+                <div>
+                  <h3 id="received-batch-ledger-title" className="font-extrabold text-slate-900">
+                    Custody history — {viewingReceivedBatch.batchCode}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {getCommodity(viewingReceivedBatch.species).name} · {viewingReceivedBatch.weightKg.toFixed(1)} kg
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setViewingReceivedBatchId('')}
+                  className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs"
+                >
+                  Close
+                </button>
+              </div>
+
+              <div className="p-5">
+                {viewingReceivedBatch.traceLogs?.length ? (
+                  <ol className="space-y-3">
+                    {viewingReceivedBatch.traceLogs.map((log) => (
+                      <li
+                        key={log.id}
+                        className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs"
+                      >
+                        <div>
+                          <p className="font-bold text-slate-800">{log.stage}</p>
+                          <p className="text-slate-700 mt-1">{log.actor}</p>
+                          <p className="text-slate-500 mt-0.5">{log.location}</p>
+                          <p className="text-slate-500 mt-1">
+                            {log.temperatureC}°C · {log.iceCondition}
+                          </p>
+                          {log.remarks && <p className="text-slate-500 mt-1">{log.remarks}</p>}
+                        </div>
+                        <time className="text-[11px] text-slate-500 sm:text-right">
+                          {formatAuditTimestamp(log.timestamp)}
+                        </time>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                    No custody audit entries are available for this received batch.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
       {/* Simulated SMS Dispatch Broadcast Log */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
@@ -903,17 +1145,17 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
               <span>Simulated SMS Dispatch Broadcasts & Coastal Safety Alerts</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Live automated outbound messages transmitted to MSME plants and cooperatives.
+              Demo log of alert and transaction messages. Entries are stored for review; no SMS carrier is connected.
             </p>
           </div>
           <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
-            {smsLogs.length} messages
+            {smsLogs.length} log entries
           </span>
         </div>
 
         <div className="space-y-2.5 max-h-56 overflow-y-auto">
           {smsLogs.length === 0 ? (
-            <p className="text-xs text-slate-400 py-4 text-center">No broadcast alerts logged.</p>
+            <p className="text-xs text-slate-400 py-4 text-center">No SMS log entries found.</p>
           ) : (
             smsLogs.map((n) => (
               <div
@@ -937,8 +1179,8 @@ export const MsmeModule: React.FC<MsmeModuleProps> = ({
                   <span className="text-[10px] font-mono text-slate-500 block">
                     {new Date(n.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full inline-block mt-1">
-                    Delivered
+                  <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full inline-block mt-1">
+                    Simulated · not sent
                   </span>
                 </div>
               </div>

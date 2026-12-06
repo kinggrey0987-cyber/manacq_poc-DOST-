@@ -57,7 +57,12 @@ async function testSuite() {
   assert.strictEqual(otherForecastRes.status, 403, 'Coop officer must get 403 for other towns');
 
   // Can log catch online on TODAY's real date (server locks municipality to E.B. Magalona)
-  const realToday = new Date().toISOString().split('T')[0];
+  const realToday = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
   const createRes = await fetch(`${BASE_URL}/api/batches`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: coopMag.cookie },
@@ -75,6 +80,8 @@ async function testSuite() {
   assert.strictEqual(createdBatch.dockMunicipality, 'E.B. Magalona');
   assert.strictEqual(createdBatch.iceSlurryKg, 93.8);
   assert.strictEqual(createdBatch.coldBoxes, 3);
+  assert.strictEqual(createdBatch.harvestDate, realToday);
+  assert(Number.isFinite(Date.parse(createdBatch.loggedAt)), 'Catch record should include its logged date and time');
 
   // Offline Sync (2 batches + idempotent duplicate test)
   const offlineCatches = [
@@ -159,25 +166,35 @@ async function testSuite() {
   });
   assert.strictEqual(msmeGaleTry.status, 403);
 
-  // Advances assigned batch through all cold-chain stages + thermal breach test
+  // Advances assigned batch through all cold-chain stages and records a thermal breach.
   for (const st of ['PRE_CHILLED', 'IN_TRANSIT', 'RECEIVED']) {
     const r = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Cookie: msmeNegros.cookie },
       body: JSON.stringify({
         status: st,
-        temperatureC: st === 'PRE_CHILLED' ? 2.1 : st === 'IN_TRANSIT' ? 2.4 : 1.8,
+        temperatureC: st === 'PRE_CHILLED' ? 2.1 : st === 'IN_TRANSIT' ? 6.4 : 1.8,
       }),
     });
     assert.strictEqual(r.status, 200);
-    assert.strictEqual((await r.json()).data.status, st);
+    const result = await r.json();
+    assert.strictEqual(result.data.status, st);
+    assert.strictEqual(result.thermalBreach, st === 'IN_TRANSIT');
   }
-  const breachRes = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
+
+  const rollbackRes = await fetch(`${BASE_URL}/api/batches/${createdBatch.id}/status`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Cookie: msmeNegros.cookie },
-    body: JSON.stringify({ status: 'RECEIVED', temperatureC: 6.4 }),
+    body: JSON.stringify({ status: 'LANDED', temperatureC: 2.0 }),
   });
-  assert.strictEqual((await breachRes.json()).thermalBreach, true);
+  assert.strictEqual(rollbackRes.status, 409, 'Received batches must not move back to an earlier custody stage');
+  assert.strictEqual((await rollbackRes.json()).code, 'INVALID_TRANSITION');
+  const receivedBatches = await fetch(`${BASE_URL}/api/batches?status=RECEIVED`, {
+    headers: { Cookie: msmeNegros.cookie },
+  });
+  assert.strictEqual(receivedBatches.status, 200);
+  const receivedBatch = (await receivedBatches.json()).data.find((batch) => batch.id === createdBatch.id);
+  assert.strictEqual(receivedBatch?.status, 'RECEIVED', 'Rejected rollback must not change the stored batch status');
 
   // Verify MSME Forecast (Crab 1.5x, Oyster 1.0x, 7-day forwardSeries)
   const msmeForecastRes = await fetch(`${BASE_URL}/api/forecast?species=BLUE_SWIMMING_CRAB`, {

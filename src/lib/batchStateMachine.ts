@@ -7,6 +7,10 @@ const NEXT_STATUS: Record<BatchStatus, BatchStatus | null> = {
   RECEIVED: null,
 };
 
+export function getNextBatchStatus(current: BatchStatus): BatchStatus | null {
+  return NEXT_STATUS[current];
+}
+
 export function isAllowedStatusTransition(current: BatchStatus, next: BatchStatus): boolean {
-  return current === next || NEXT_STATUS[current] === next;
+  return NEXT_STATUS[current] === next;
 }
